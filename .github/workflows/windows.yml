@@ -1,12 +1,14 @@
 name: Windows portable release
 on:
   push:
-    tags: ['v0.3.0']
+    branches: [main]
+    paths: ['.github/workflows/windows.yml']
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
   release:
-    if: github.repository == '10deg/LunarMap_sta'
+    if: github.repository == '10deg/LunarMap_sta' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Publish Windows package from v0.3.0')
     runs-on: windows-2022
     timeout-minutes: 20
     permissions:
@@ -14,6 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: refs/tags/v0.3.0
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
