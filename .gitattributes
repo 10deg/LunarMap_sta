@@ -1,0 +1,7 @@
+* text=auto
+kernels/* -text -diff
+*.gz binary
+*.png binary
+*.cmd text eol=crlf
+*.command text eol=lf
+使用说明.txt text eol=crlf

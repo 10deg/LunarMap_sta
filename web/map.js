@@ -1,0 +1,5402 @@
+/* The external equirectangular pyramid is shared by the two cylindrical views.
+ * The optional local LROC TIFF has a fixed orthographic footprint.
+ * Map layers use the active view's forward and inverse transformations.
+ */
+
+'use strict';
+
+const TILE = 256;
+const MIN_ZOOM = 0;
+const MAX_ZOOM = 8;
+const KM_PER_DEGREE = Math.PI / 180 * 1737.4;
+
+const LAYER_COLORS = {
+  basin: '#e6b566',
+  mare: '#86b3a8',
+  crater: '#a8c6e8',
+  lacus: '#8fc6cc',
+  sinus: '#8fa8dc',
+  palus: '#a9b47a',
+  rima: '#e09a9a',
+  vallis: '#c8a0d4',
+  mons: '#dcc98a',
+  dome: '#c9b98a',
+  dorsum: '#bfa886',
+  rupes: '#d4a179',
+  catena: '#9aa8cc',
+  promontorium: '#9ed4b4',
+  statio: '#e9a86b',
+  pit: '#9fd0c0',
+  pyroclastic: '#d9a0b4',
+  imp: '#bcd0a0',
+  impact: '#f0c0a0',
+  albedo: '#c9c9dc',
+  lunar100: '#d9b8f2',
+  libration: '#c7d8e6',
+  other: '#b9bec9',
+};
+
+const POINT_CLASSES = new Set(['statio', 'lunar100', 'libration', 'impact', 'albedo', 'imp', 'other']);
+const LABEL_TIER0 = new Set(['basin', 'lunar100', 'libration']);
+const LABEL_TIER1 = new Set(['mare']);
+const TEXT_FOLLOW_CLASSES = new Set([
+  'rima', 'vallis', 'mons', 'dorsum', 'rupes', 'catena',
+]);
+
+const LABEL_TIER2 = new Set(['lacus', 'sinus', 'palus', 'rima', 'vallis',
+  'mons', 'dorsum', 'rupes', 'catena', 'promontorium', 'albedo']);
+const LARGE_CRATER_KM = 100;
+
+//: Region names sit across their formation, like the full-disk page, instead of
+//: hanging off a marker.
+const REGION_LABEL_CLASSES = new Set(['basin', 'mare', 'lacus', 'sinus', 'palus']);
+//: Named tracts get priority whenever the density is above zero.
+const MAJOR_REGION_CLASSES = new Set(['mare', 'lacus', 'sinus', 'palus']);
+
+const $ = (id) => document.getElementById(id);
+
+/** The IAU letter of a satellite crater, or an empty string. */
+function satelliteLetter(feature) {
+  const match = /\s([A-Z]{1,2})$/.exec(String(feature && feature.name_en || '').trim());
+  return match ? match[1] : '';
+}
+
+/** Is this row a crater for the 坑 suffix rule? */
+function craterish(feature) {
+  if (!feature) return false;
+  if (feature.class === 'crater') return true;
+  return feature.class === 'libration'
+    && /crater\s*$/i.test(String(feature.note || ''));
+}
+
+/** A crater name without its class word, letter still in place.
+ *
+ * The catalogue writes a satellite as "克拉维斯坑P" (坑 before the letter), so
+ * dropping only a trailing 坑 left "克拉维斯坑P" on screen and then produced
+ * "克拉维斯坑P坑" when the suffix was switched on.  Accept the class word at
+ * either position and always put the letter last.
+ */
+function craterCaptionText(text) {
+  const raw = String(text || '').trim();
+  const match = /坑\s*([A-Z])?\s*$/.exec(raw);
+  if (!match) return raw;
+  const base = raw.slice(0, match.index).trim();
+  const letter = match[1];
+  return letter ? `${base} ${letter}` : base;
+}
+
+/** The name a label carries, in the current language and label modes.
+ *
+ * Search results deliberately do not use this: the A/a switch is about what a
+ * caption says, not about what the reader can find.
+ */
+function featureName(feature) {
+  if (!feature) return '';
+  // The Lunar 100 is published in English; its number and name stay English in
+  // both language modes.
+  if (feature.class === 'lunar100') {
+    return feature.name_en || feature.name || '';
+  }
+  if (satelliteLetter(feature) && !state.satelliteFull) {
+    return satelliteLetter(feature);
+  }
+  const zh = String(feature.name_zh || '').trim();
+  const en = String(feature.name_en || feature.name || '').trim();
+  if (state.language === 'en') return en || zh;
+  let chinese = zh || en;
+  if (craterish(feature)) {
+    chinese = craterCaptionText(chinese);
+    if (state.craterSuffix) chinese = `${chinese}坑`;
+  }
+  if (state.language === 'both') {
+    return en && en !== chinese ? `${chinese}·${en}` : chinese;
+  }
+  return chinese;
+}
+
+/** The full name a search result and the selection panel should show. */
+function featureFullName(feature) {
+  if (!feature) return '';
+  if (feature.class === 'lunar100') {
+    return feature.name_en || feature.name || '';
+  }
+  const zh = String(feature.name_zh || '').trim();
+  const en = String(feature.name_en || feature.name || '').trim();
+  if (state.language === 'en') return en || zh;
+  if (state.language === 'both' && zh && en && zh !== en) return `${zh}·${en}`;
+  return zh || en;
+}
+
+/** A search result: Chinese name, with the original English in parentheses. */
+function searchName(feature) {
+  if (!feature) return '';
+  if (feature.class === 'lunar100') {
+    return feature.name_en || feature.name || '';
+  }
+  const zh = String(feature.name_zh || '').trim();
+  const en = String(feature.name_en || '').trim();
+  if (state.language === 'en') return en || zh || feature.name || '';
+  if (zh && en && zh !== en) {
+    return state.language === 'both' ? `${zh}·${en}` : `${zh}（${en}）`;
+  }
+  return zh || en || feature.name || '';
+}
+
+function layerLabel(layer) {
+  if (!layer) return '';
+  return state.language === 'en' ? (layer.label_en || layer.label) : layer.label;
+}
+
+const canvas = $('map-canvas');
+const stage = $('map-stage');
+let ctx = canvas.getContext('2d');
+
+const state = {
+  health: null,
+  layers: null,
+  active: new Set(),
+  //: Classes whose features are highlighted and painted above the rest.
+  emphasis: new Set(),
+  labels: true,
+  outlines: true,
+  craterOnlyOutlines: false,
+  textFollow: true,
+  roundOutlines: true,
+  linearOutlines: true,
+  mountainOutlines: true,
+  satelliteFull: true,
+  satellites: true,
+  craterSuffix: false,
+  craterEmphasis: 1.5,
+  labelFont: 0,
+  labelColour: true,
+  textColor: '#eef2ff',
+  textStroke: '#030509',
+  textStrokeWidth: 1.2,
+  markerStroke: '#030509',
+  markerStrokeWidth: 0.6,
+  textBold: false,
+  outlineColor: '#b4d6ff',
+  outlineWidth: 1,
+  outlineStyle: 'solid',
+  avoidOverlap: true,
+  brightness: 1,
+  projection:'equirect',
+  flatProjection:'equirect',
+  plate:null,
+  disc:{x:0,y:0,k:1},
+  zoom: 0,
+  scale: 1,
+  centerLon: 0,
+  centerLat: 0,
+  width: 1,
+  height: 1,
+  dpr: 1,
+  tiles: new Map(),
+  scaleBar: { x: null, y: null, w: 130, h: 28, visible: true },
+  loading: 0,
+  features: [],
+  featureTotal: 0,
+  featureSeq: 0,
+  featureTimer: null,
+  selected: null,
+  textDrag: null,
+  labelShift: {},
+  textTracks: {},
+  hover: null,
+  language: 'zh',
+  autoDensity: true,
+  density: {},
+  densityGate: null,
+  densityGateSource: null,
+  densityGateKey: '',
+  lighting: null,
+  marks: { terminator: false, poles: true, subsolar: true, libration: true,
+           equator: true, graticule: true },
+  graticuleSpacing: 0,
+  labelHits: [],
+  manualMarks: [],
+  manualSeq: 0,
+  manualDrag: null,
+  selectedMark: null,
+  manualLayout: [],
+  drag: null,
+  pointer: null,
+  hashTimer: null,
+  fitted: false,
+  fullscreen: false,
+  interacting: false,
+};
+
+/* ── view maths ─────────────────────────────────────────────────────────── */
+
+function clamp(value, low, high) {
+  return Math.min(high, Math.max(low, value));
+}
+
+/** Longitude on [-180, 180): the map has no left or right edge. */
+function wrapLon(lon) {
+  const value = ((Number(lon) + 180) % 360 + 360) % 360 - 180;
+  return value === -180 ? -180 : value;
+}
+
+// Both flat projections use a degree of longitude as the horizontal unit.
+const RAD = Math.PI / 180;
+const onDisc = () => state.projection === 'ortho';
+const mercator = () => state.projection === 'mercator';
+const latLimit = () => mercator() ? 85 : 90;
+const ordinate = lat => mercator()
+  ? Math.asinh(Math.tan(clamp(lat, -85, 85) * RAD)) / RAD : lat;
+const latitude = y => mercator() ? Math.atan(Math.sinh(y * RAD)) / RAD : y;
+const ppd = () => 2 * TILE * 2 ** state.zoom * state.scale / 360;
+const discRadius = () => Math.min(state.width, state.height) * .47 * state.disc.k;
+const imageY = lat => state.height / 2 + (ordinate(state.centerLat) - ordinate(lat)) * ppd();
+const latitudeAt = sy => latitude(ordinate(state.centerLat) + (state.height/2 - sy) / ppd());
+
+function worldSize() {
+  const rows = 2 ** state.zoom;
+  return { cols: rows * 2, rows, w: rows * 2 * TILE, h: rows * TILE };
+}
+
+function viewZoom() {
+  return onDisc() ? clamp(Math.log2(2 * Math.PI * discRadius() / 512), 0, 8) : state.zoom;
+}
+
+// Fixed orthographic plate, north up. Pan the image; the centre of projection
+// never follows the pointer. Coordinates are relative to the lunar radius.
+function discPoint(lon, lat) {
+  return { x: Math.cos(lat * RAD) * Math.sin(lon * RAD), y: -Math.sin(lat * RAD) };
+}
+function discGeo(x, y) {
+  const rho = x*x + y*y;
+  if (rho > 1 + 1e-12) return null;
+  return { lon: Math.atan2(x, Math.sqrt(Math.max(0,1-rho))) / RAD,
+           lat: -Math.asin(clamp(y,-1,1)) / RAD };
+}
+function lonlatToScreen(lon, lat) {
+  if (onDisc()) {
+    const p = discPoint(lon,lat), r = discRadius();
+    return {x: state.width/2 + (p.x - state.disc.x)*r,
+            y: state.height/2 + (p.y - state.disc.y)*r,
+            visible: Math.abs(wrapLon(lon)) <= 90 || Math.abs(lat) === 90};
+  }
+  return lonlatToScreenRaw(state.centerLon + wrapLon(lon-state.centerLon),lat);
+}
+
+function lonlatToScreenRaw(lon, lat) {
+  if (onDisc()) return lonlatToScreen(lon,lat);
+  return {x: state.width/2 + (lon - state.centerLon)*ppd(), y:imageY(lat),
+          visible:Math.abs(lat) <= latLimit()};
+}
+
+function screenToLonLat(sx, sy) {
+  if (onDisc()) return discGeo(state.disc.x + (sx-state.width/2)/discRadius(),
+                              state.disc.y + (sy-state.height/2)/discRadius());
+  const lat = latitudeAt(sy);
+  if (Math.abs(lat) > latLimit()+1e-8) return null;
+  return {lon:wrapLon(state.centerLon+(sx-state.width/2)/ppd()),lat:clamp(lat,-latLimit(),latLimit())};
+}
+
+function clampCenter() {
+  if (onDisc()) {
+    const d=state.disc;
+    const norm=Math.max(1,Math.hypot(d.x,d.y));
+    d.x/=norm;
+    d.y/=norm;
+    const geo=discGeo(d.x,d.y);
+    state.centerLon=geo.lon;
+    state.centerLat=geo.lat;
+    return;
+  }
+  state.centerLon=wrapLon(state.centerLon);
+  const max=Math.max(0,ordinate(latLimit()) - state.height/(2*ppd()));
+  state.centerLat=latitude(clamp(ordinate(state.centerLat),-max,max));
+}
+
+function fitView() {
+  endInteraction();
+  if (onDisc()) {
+    state.disc={x:0,y:0,k:1};
+  } else {
+    const fit = .94 * Math.min(state.width/360,state.height/(2*ordinate(latLimit())));
+    state.zoom=clamp(Math.round(Math.log2(fit*360/512)),0,2);
+    state.scale=fit*360/(512*2**state.zoom);
+    state.centerLon=state.centerLat=0;
+  }
+  clampCenter();
+  flushRender();
+  scheduleFeatures();
+  scheduleViewSave();
+}
+
+function recenterAfterZoom(geo, pivot) {
+  if (!geo) return;
+  const dx=pivot.x-state.width/2, dy=pivot.y-state.height/2;
+  if (onDisc()) {
+    const p=discPoint(geo.lon,geo.lat);
+    state.disc.x=p.x-dx/discRadius();
+    state.disc.y=p.y-dy/discRadius();
+  } else {
+    state.centerLon=wrapLon(geo.lon-dx/ppd());
+    state.centerLat=latitude(ordinate(geo.lat)+dy/ppd());
+  }
+}
+
+function zoomBy(factor, anchor, defer) {
+  const pivot = anchor || { x: state.width / 2, y: state.height / 2 };
+  const geo = screenToLonLat(pivot.x, pivot.y);
+  if (onDisc()) {
+    state.disc.k=clamp(state.disc.k*factor,.6,Math.max(2,4*state.plate.size/Math.min(state.width,state.height)));
+    recenterAfterZoom(geo,pivot);
+    clampCenter();
+    if (defer) renderSoon(); else render();
+    scheduleFeatures();
+    scheduleViewSave();
+    return;
+  }
+  let nextScale = state.scale * factor;
+  let nextZoom = state.zoom;
+  while (nextScale >= 2 && nextZoom < MAX_ZOOM) {
+    nextScale /= 2;
+    nextZoom += 1;
+  }
+  while (nextScale < 0.5 && nextZoom > MIN_ZOOM) {
+    nextScale *= 2;
+    nextZoom -= 1;
+  }
+  state.zoom = nextZoom;
+  state.scale = clamp(nextScale, 0.18, 16);
+  recenterAfterZoom(geo, pivot);
+  clampCenter();
+  if (defer) renderSoon();
+  else render();
+  scheduleFeatures();
+  scheduleViewSave();
+}
+
+/* ── canvas ─────────────────────────────────────────────────────────────── */
+
+// All geometry and pointer coordinates stay in CSS pixels. Bound the two
+// backing stores together to about 32 MiB on a typical high-DPI display.
+function displayRatio(width, height) {
+  const ratio = Math.min(window.devicePixelRatio || 1, 2);
+  return Math.min(ratio, Math.sqrt(4194304 / (width * height)));
+}
+// Keep text at the device scale. Only the raster preview of a zoom burst
+// may use a lower level. Panning and settled views retain full detail.
+function rasterRatio() {
+  return state.interacting && !state.drag && !state.manualDrag
+    ? Math.min(1, state.dpr) : state.dpr;
+}
+function snapPixel(x) {
+  return Math.round(x * state.dpr) / state.dpr;
+}
+function resizeCanvas() {
+  const rect = stage.getBoundingClientRect();
+  state.width = Math.max(1, rect.width);
+  state.height = Math.max(1, rect.height);
+  state.dpr = displayRatio(state.width, state.height);
+  labelView = null;
+  canvas.width = Math.max(1, Math.round(state.width * state.dpr));
+  canvas.height = Math.max(1, Math.round(state.height * state.dpr));
+  canvas.style.width = state.width + 'px';
+  canvas.style.height = state.height + 'px';
+  if (!state.fitted) {
+    state.fitted = true;
+    fitView();
+  } else {
+    clampCenter();
+    render();
+    scheduleFeatures();
+  }
+}
+
+function dot3(a, b) {
+  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+function nextFrame(callback) {
+  if (typeof requestAnimationFrame === 'function') {
+    return requestAnimationFrame(callback);
+  }
+  return setTimeout(callback, 0);
+}
+
+function cancelFrame(id) {
+  if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(id);
+  else clearTimeout(id);
+}
+
+let renderFrame = null;
+
+/** Coalesce pointer-move redraws: one frame's work per displayed frame. */
+let rebuildLabels = false;
+function renderSoon(reuseLabels = false) {
+  if (!reuseLabels) rebuildLabels = true;
+  if (renderFrame !== null) return;
+  renderFrame = nextFrame(() => {
+    renderFrame = null;
+    const reuse = !rebuildLabels;
+    rebuildLabels = false;
+    render(reuse);
+  });
+}
+
+/** Cancel a queued coarse frame and paint the settled view immediately. */
+function flushRender() {
+  if (renderFrame !== null) {
+    cancelFrame(renderFrame);
+    renderFrame = null;
+  }
+  render();
+}
+
+function render(reuseLabels = false) {
+  // The stage's flex layout can settle a frame after the first paint.  If the
+  // canvas still carries the pre-layout size, the browser stretches it to the
+  // stage box and the globe's limb reads as a squashed ellipse until a tile
+  // happens to trigger a resize.  Measure before drawing instead.
+  const rect = stage.getBoundingClientRect();
+  if (rect.width > 1 && rect.height > 1
+      && (Math.abs(rect.width - state.width) > 0.5
+          || Math.abs(rect.height - state.height) > 0.5
+          || displayRatio(state.width,state.height) !== state.dpr)) {
+    resizeCanvas();
+    // A resized stage is a new layout, even when the redraw was asked for by a
+    // selection; never reuse boxes measured against the old canvas.
+    selectionOnlyLayout = false;
+    return;
+  }
+  ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+  ctx.clearRect(0, 0, state.width, state.height);
+  drawBackground();
+  wantedTiles.clear();
+  if (onDisc()) drawPlate(); else if (atlasAvailable) drawTiles();
+  syncTileRequests();
+  if (state.marks.graticule) drawGraticule();
+  drawLightingOverlay();
+  paintFeatureLayer(reuseLabels);
+  updateFeatureCount();
+  drawManualMarks();
+  if (!state.fullscreen) drawMapMeasure();
+  drawScaleBar();
+  const zoomLabel = $('zoom-label');
+  if (zoomLabel) {
+    // Magnification relative to the z0 tile grid: each zoom step doubles the
+    // number of map pixels on screen, so this is the factor a reader means by
+    // "how far in am I", not the raw tile-pixel scale.
+    const magnification = onDisc() ? state.disc.k : state.scale * 2 ** (state.zoom + 1);
+    const text = onDisc() ? `${magnification.toFixed(1)}×` : `z${state.zoom} · ${magnification.toFixed(1)}×`;
+    zoomLabel.textContent = text;
+    zoomLabel.dataset.factor = magnification.toFixed(1) + '×';
+    // Both readouts describe the view, even if it zoomed without a pointer move.
+    $('fact-zoom').textContent = text;
+    $('fact-zoom').title = '显示倍率 ' + magnification.toFixed(1) + '×';
+  }
+}
+
+function drawBackground() {
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, state.width, state.height);
+}
+
+function tileKey(z, x, y) {
+  return z + '/' + x + '/' + y;
+}
+
+const wantedTiles = new Set();
+const activeTiles = new Set();
+const MAX_TILE_REQUESTS = 4;
+
+function cacheTile(cache, key, url) {
+  let entry = cache.get(key);
+  if (!entry) {
+    entry = {cache, key, url, controller: null, image: null, ready: false, failed: false, failures: 0};
+    cache.set(key, entry);
+  }
+  wantedTiles.add(entry);
+  return entry;
+}
+
+function tileEntry(z, x, y) {
+  const key = tileKey(z, x, y);
+  const entry = cacheTile(state.tiles, key, '/api/map/tile/' + key + '.avif');
+  // Refresh recency only for visible tiles.
+  state.tiles.delete(key);
+  state.tiles.set(key, entry);
+  return entry;
+}
+
+function discardTile(entry) {
+  activeTiles.delete(entry);
+  // Release the transient tile canvas once it is evicted. The image on the
+  // composited main canvas remains valid.
+  if (entry.plate && entry.image) entry.image.width=0;
+  entry.controller?.abort();
+  entry.cache.delete(entry.key);
+}
+
+function syncTileRequests() {
+  let bytes = 0;
+  for (const entry of state.tiles.values()) {
+    if (entry.ready) bytes += entry.bytes;
+    else if (!wantedTiles.has(entry)) discardTile(entry);
+  }
+  for (const entry of state.tiles.values()) {
+    if (bytes <= 32 * 1024 * 1024) break;
+    if (!wantedTiles.has(entry) && entry.ready) {
+      bytes -= entry.bytes;
+      discardTile(entry);
+    }
+  }
+  pumpTileRequests();
+}
+
+function pumpTileRequests() {
+  let pending = 0;
+  for (const entry of wantedTiles) {
+    if (entry.ready || entry.failed || entry.cache.get(entry.key) !== entry) continue;
+    pending++;
+    if (!entry.controller && activeTiles.size < MAX_TILE_REQUESTS) loadTile(entry);
+  }
+  state.loading = pending;
+  updateLoading();
+}
+
+async function loadTile(entry) {
+  const controller = new AbortController();
+  const {signal} = controller;
+  entry.controller = controller;
+  activeTiles.add(entry);
+  let src;
+  try {
+    if (entry.plate) {
+      const image=await readPlateTile(entry,signal);
+      if (signal.aborted) return;
+      entry.image=image;
+      entry.bytes=image.width*image.height*4;
+      entry.ready=true;
+      return;
+    }
+    let blob;
+    if (localAtlas) {
+      const [z,x,y]=entry.key.split('/').map(Number);
+      const level=localAtlas[z], i=y*level.cols+x;
+      blob=level.file.slice(level.offsets[i],level.offsets[i+1],'image/avif');
+    } else {
+      const response = await fetch(entry.url, {signal});
+      if (!response.ok) throw new Error(response.statusText);
+      blob = await response.blob();
+    }
+    if (signal.aborted) return;
+    src = URL.createObjectURL(blob);
+    const image = new Image();
+    await new Promise((resolve, reject) => {
+      signal.addEventListener('abort', () => {
+        image.onload = image.onerror = null;
+        image.removeAttribute?.('src');
+        resolve();
+      }, {once: true});
+      image.onload = resolve;
+      image.onerror = reject;
+      image.src = src;
+    });
+    if (signal.aborted) return;
+    entry.image = image;
+    entry.bytes = image.naturalWidth * image.naturalHeight * 4;
+    entry.ready = true;
+  } catch {
+    if (!signal.aborted) entry.failed = ++entry.failures >= 2;
+  } finally {
+    if (src) URL.revokeObjectURL(src);
+    entry.controller = null;
+    activeTiles.delete(entry);
+    if (!signal.aborted) {
+      // Keep the local TIFF queue busy between frames. The image is only
+      // presented once per frame, even if many reads finish together.
+      if (entry.plate && entry.ready && wantedTiles.has(entry)) {
+        for (const next of wantedTiles) {
+          if (!next.ready && !next.failed && !next.controller) {
+            loadTile(next);
+            break;
+          }
+        }
+      }
+      renderSoon(true);
+    }
+  }
+}
+
+// One row of atlas tiles shares one set of vertical transforms. Mercator
+// resamples only the visible strips. Adjacent strips meet on pixel boundaries.
+function atlasRow(y, rows) {
+  const degrees = 180 / rows, north = 90-y*degrees;
+  const top = Math.max(0,snapPixel(imageY(north)));
+  const bottom = Math.min(snapPixel(state.height),snapPixel(imageY(north-degrees)));
+  if (bottom <= top) return null;
+  const strips=[];
+  const step = mercator()
+    ? Math.max(1, Math.floor(Math.sqrt(8*(state.interacting ? 1.4 : .18)*ppd()/RAD)))
+    : bottom-top;
+  const v = line => clamp((north-latitudeAt(line))/degrees,0,1);
+  for (let a=top,b; a<bottom; a=b) {
+    b=Math.min(snapPixel(a+Math.max(step,1/state.dpr)),bottom);
+    const start=v(a), end=v(b);
+    if (end>start) strips.push({a,b,start,length:end-start});
+  }
+  return {top,bottom,strips};
+}
+
+function drawTiles() {
+  // The old logical zoom can be almost a factor of two below the scale
+  // being displayed. Select by physical pixel demand, independent of zoom
+  // direction. Limit extra Mercator sampling near the poles.
+  const stretch=mercator() ? Math.min(2,1/Math.cos(state.centerLat*RAD)) : 1;
+  const demand=ppd()*360*rasterRatio()*stretch;
+  const z=clamp(Math.ceil(Math.log2(demand/512)-1e-10),0,MAX_ZOOM);
+  const rows=2**Math.min(z,7), cols=2*rows;
+  const size=360*ppd()/cols;
+  const origin=state.width/2-(state.centerLon+180)*ppd();
+  const x0=Math.floor(-origin/size), x1=Math.ceil((state.width-origin)/size);
+  const rowAt = sy => (90-clamp(latitudeAt(sy),-latLimit(),latLimit()))*rows/180;
+  const visible=[];
+  for (let y=Math.max(0,Math.floor(rowAt(0))); y<Math.min(rows,Math.ceil(rowAt(state.height))); y++) {
+    const band=atlasRow(y,rows);
+    if (!band) continue;
+    for (let sx=x0; sx<x1; sx++) {
+      const x=((sx%cols)+cols)%cols;
+      const left=snapPixel(origin+sx*size);
+      const right=snapPixel(origin+(sx+1)*size);
+      visible.push({x,y,band,left,right,dist:Math.hypot(left+right-state.width,band.top+band.bottom-state.height)});
+    }
+  }
+  visible.sort((a,b)=>a.dist-b.dist);
+  for (const {x,y,band,left,right} of visible) {
+    let entry=tileEntry(z,x,y), span=1;
+    if (!entry.ready) {
+      for (let a=z-1;a>=0;a--) {
+        span=2**(Math.min(z,7)-a);
+        const key=tileKey(a,Math.floor(x/span),Math.floor(y/span));
+        const cached=state.tiles.get(key);
+        if (cached?.ready) { entry=cached; break; }
+      }
+      if (!entry.ready && z>0) {
+        const parent=z===8 ? 1 : 2;
+        tileEntry(z-1,Math.floor(x/parent),Math.floor(y/parent));
+      }
+    }
+    if (!entry.ready) continue;
+    const sw=entry.image.naturalWidth/span;
+    for (const {a,b,start,length} of band.strips) {
+      ctx.drawImage(entry.image,(x%span)*sw,((y%span)+start)*sw,sw,length*sw,left,a,right-left,b-a);
+    }
+  }
+  const top=snapPixel(imageY(latLimit()));
+  toneArea(0,top,state.width,snapPixel(imageY(-latLimit()))-top);
+}
+
+function toneArea(x,y,w,h) {
+  const brightness=clamp(state.brightness,.2,3);
+  if (brightness===1) return;
+  ctx.save();
+  if (brightness<1) ctx.fillStyle='rgba(0,0,0,'+(1-brightness)+')';
+  else {
+    ctx.globalCompositeOperation='lighter';
+    ctx.fillStyle='rgba(255,255,255,'+Math.min(.65,(brightness-1)*.55)+')';
+  }
+  ctx.fillRect(x,y,w,h);
+  ctx.restore();
+}
+
+// Reader for the LROC 8-bit single-band, uncompressed TIFF products. The
+// browser owns the File. No image bytes, filename or path go to the server.
+async function filePart(file, offset, length) {
+  if (!Number.isSafeInteger(offset) || offset<0 || length<1 || length>16*1024*1024 ||
+      offset+length>file.size) throw new Error('底图数据范围无效或文件不完整');
+  const buf=await file.slice(offset,offset+length).arrayBuffer();
+  if (buf.byteLength!==length) throw new Error('无法读取本地文件');
+  return buf;
+}
+
+async function tiffDirectory(file, pos, le) {
+  const count=new DataView(await filePart(file,pos,2)).getUint16(0,le);
+  if (count<4 || count>256) throw new Error('TIFF 目录无效');
+  const table=new DataView(await filePart(file,pos+2,count*12+4));
+  const values=new Map();
+  for (let i=0;i<count*12;i+=12) {
+    const tag=table.getUint16(i,le);
+    if (![256,257,258,259,262,273,274,277,278,279,284,322,323,324,325,339,33550,33922,34735,34736].includes(tag)) continue;
+    const type=table.getUint16(i+2,le), n=table.getUint32(i+4,le);
+    const size=({3:2,4:4,12:8})[type];
+    if (values.has(tag) || !size || !n || n>65536) throw new Error('不支持的 TIFF 字段');
+    const address=n*size<=4 ? pos+2+i+8 : table.getUint32(i+8,le);
+    const data=n*size<=4 ? new DataView(table.buffer,i+8,4) :
+      new DataView(await filePart(file,address,n*size));
+    const array=type===12 ? new Float64Array(n) : new Uint32Array(n);
+    for (let j=0;j<n;j++) array[j]=type===12 ? data.getFloat64(j*8,le) :
+      type===3 ? data.getUint16(j*2,le) : data.getUint32(j*4,le);
+    values.set(tag,array);
+  }
+  const tag=(key,fallback=0)=>values.get(key)?.[0] ?? fallback;
+  const w=tag(256),h=tag(257);
+  if (!w || w!==h || w>34748 || tag(258)!==8 || tag(259,1)!==1 ||
+      tag(262)!==1 || tag(274,1)!==1 || tag(277,1)!==1 || tag(339,1)!==1 || tag(284,1)!==1)
+    throw new Error('请选择北向上、未压缩的 8 位灰度 LROC TIFF 原图');
+  const tiled=values.has(324), offsets=values.get(tiled?324:273);
+  const counts=values.get(tiled?325:279);
+  const tile=tiled ? tag(322) : 256;
+  if (tiled && (tile!==tag(323) || tile<64 || tile>512)) throw new Error('不支持此 TIFF 的分块尺寸');
+  const stride=tiled ? tile : Math.min(w,tag(278,w));
+  const total=tiled ? Math.ceil(w/tile)**2 : Math.ceil(h/stride);
+  if (offsets?.length!==total || counts?.length!==total) throw new Error('图像索引不完整');
+  for (let i=0;i<total;i++) {
+    const required=tiled ? tile*tile : w*Math.min(stride,h-i*stride);
+    if (!offsets[i] || counts[i]<required || offsets[i]+counts[i]>file.size)
+      throw new Error('图像数据不完整');
+    if (!tiled && offsets[i]!==offsets[0]+i*stride*w) throw new Error('该 TIFF 的行不连续');
+  }
+  const keys=values.get(34735), params=values.get(34736);
+  if (w===34748 && (!keys || !params || !values.has(33550) || !values.has(33922)))
+    throw new Error('缺少原版正射图定位信息');
+  const end=keys ? 4+4*keys[3] : 0;
+  if (keys && (keys.length<4 || keys[0]!==1 || keys.length<end || keys.subarray(end).some(v=>v!==0)))
+    throw new Error('TIFF 定位信息不完整');
+  const geo=new Map();
+  if (keys) for (let i=4;i<end;i+=4) {
+    const key=keys[i], v=keys[i+1]===34736 ? params?.[keys[i+3]] : keys[i+3];
+    if (![2057,2058,3075,3088,3089,3080,3081,3082,3083].includes(key)) continue;
+    if (geo.has(key) || keys[i+2]!==1 || ![0,34736].includes(keys[i+1]) || !Number.isFinite(v))
+      throw new Error('正射定位标签无效');
+    geo.set(key,v);
+  }
+  if (w===34748 && (geo.get(3075)!==21 || geo.get(3088)!==0 || geo.get(3089)!==0 ||
+      geo.get(2057)!==1737400 || geo.get(2058)!==1737400 ||
+      [3080,3081,3082,3083].some(k=>geo.has(k) && geo.get(k)!==0)))
+    throw new Error('需要中心为 0°N、0°E 的月球正面正射图');
+  const scaling=values.get(33550), tie=values.get(33922);
+  if (w===34748 && (scaling[0]!==100 || scaling[1]!==100 ||
+      tie[0]!==0 || tie[1]!==0 || tie[2]!==0 || tie[3]!==-1737400 || tie[4]!==1737400))
+    throw new Error('LROC 地理定位参数不符');
+  return {w,tile,tiled,offsets,next:table.getUint32(count*12,le)};
+}
+
+// For a strip TIFF build one 1:8 overview in RAM. Read native rows in
+// bounded bands, including when a high-zoom tile spans multiple strips.
+async function createOverview(file,level,progress) {
+  const step=8, w=Math.ceil(level.w/step), gray=new Uint8Array(w*w);
+  for (let y=0;y<level.w;y+=128) {
+    const h=Math.min(128,level.w-y);
+    const bytes=new Uint8Array(await filePart(file,level.offsets[0]+y*level.w,h*level.w));
+    for (let j=0;j<h;j+=step) {
+      const line=(y+j)/step*w;
+      const row=Math.min(h-2,j+3)*level.w;
+      for (let x=0;x<w;x++) {
+        const i=row+Math.min(level.w-2,x*step+3);
+        gray[line+x]=(bytes[i]+bytes[i+1]+bytes[i+level.w]+bytes[i+level.w+1]+2)>>2;
+      }
+    }
+    progress(Math.floor((y+h)/level.w*100));
+  }
+  return {w,gray,tile:256};
+}
+
+// A full-disc view needs only a fraction of even the 1:8 overview.
+function smallerOverview(level) {
+  const w=Math.ceil(level.w/4), gray=new Uint8Array(w*w);
+  for (let y=0;y<w;y++) {
+    for (let x=0;x<w;x++) {
+      let total=0;
+      for (let j=0;j<4;j++) {
+        const i=Math.min(level.w-1,y*4+j)*level.w+Math.min(level.w-4,x*4);
+        total+=level.gray[i]+level.gray[i+1]+level.gray[i+2]+level.gray[i+3];
+      }
+      gray[y*w+x]=(total+8)>>4;
+    }
+  }
+  return {w,gray,tile:256};
+}
+
+async function openPlate(file,progress) {
+  const header=new DataView(await filePart(file,0,24));
+  const le=header.getUint16(0)===0x4949;
+  if ((!le && header.getUint16(0)!==0x4d4d) || header.getUint16(2,le)!==42)
+    throw new Error('请选择官方 .PYR.TIF 或 .TIF 文件');
+  let pos=header.getUint32(4,le);
+  const levels=[];
+  while (pos) {
+    if (levels.length>=12) throw new Error('TIFF 层数异常');
+    const layer=await tiffDirectory(file,pos,le);
+    if (!levels.length && layer.w!==34748) {
+      if (layer.w!==24000 || layer.tiled || layer.next || file.size!==576024944)
+        throw new Error('需要 34748 或 24000 像素的 LROC 正面原图');
+      const digest=await crypto.subtle.digest('SHA-256',await filePart(file,0,24898));
+      if (Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('')!==
+          '17b79d295b678fe15d5a097463402ddc598fc2b3c33fdd86714445cdcec3305a')
+        throw new Error('旧版 LROC 定位信息不匹配');
+    }
+    if (levels.length && (!levels[0].tiled || layer.w!==Math.floor(levels.at(-1).w/2) || !layer.tiled)) throw new Error('金字塔层序错误');
+    levels.push(layer);
+    pos=layer.next;
+  }
+  if (!levels.length) throw new Error('未找到图像数据');
+  const size=levels[0].w;
+  if (!levels[0].tiled) {
+    const preview=await createOverview(file,levels[0],progress);
+    // Half-resolution tiles share 256 source rows with the native tiles.
+    levels.push({w:size/2,tile:128,offsets:levels[0].offsets,step:2},
+                preview,smallerOverview(preview));
+  }
+  else if (levels.at(-1).w>2048) throw new Error('缺少缩略层，请使用官方 PYR.TIF');
+  return {file,size,levels,bands:new Map()};
+}
+
+async function readPlateTile(entry,signal) {
+  const {plate,layer,x,y}=entry;
+  const {w,tile,gray,tiled,offsets}=layer;
+  const left=x*tile,top=y*tile;
+  const out=document.createElement('canvas');
+  out.width=Math.min(tile,w-left);
+  out.height=Math.min(tile,w-top);
+  const g=out.getContext('2d');
+  const step=layer.step || 1;
+  let bytes=gray, offset=top*w+left, stride=w;
+  if (plate.remote) {
+    const res=await fetch('/api/map/plate/'+plate.id+'/'+w+'/'+x+'/'+y,{signal});
+    if (!res.ok) throw new Error('底图读取失败');
+    bytes=new Uint8Array(await res.arrayBuffer());
+    if (bytes.length!==out.width*out.height) throw new Error('图块不完整');
+    stride=out.width;
+    offset=0;
+  } else if (tiled) {
+    bytes=new Uint8Array(await filePart(plate.file,offsets[y*Math.ceil(w/tile)+x],tile*tile));
+    offset=0;
+    stride=tile;
+  } else if (!gray) {
+    // Neighbouring tiles share the same read. Keep at most two band promises.
+    let pending=plate.bands.get(y);
+    if (!pending) {
+      pending=filePart(plate.file,offsets[0]+top*step*plate.size,out.height*step*plate.size);
+      plate.bands.set(y,pending);
+      if (plate.bands.size>2) plate.bands.delete(plate.bands.keys().next().value);
+    }
+    bytes=new Uint8Array(await pending);
+    offset=left*step;
+    stride=plate.size*step;
+  }
+  if (signal.aborted) return null;
+  const rgba=g.createImageData(out.width,out.height);
+  for (let row=0,d=0;row<out.height;row++) {
+    let src=offset+row*stride;
+    for (let i=0;i<out.width;i++) {
+      const v=step===1 ? bytes[src] :
+        (bytes[src]+bytes[src+1]+bytes[src+plate.size]+bytes[src+plate.size+1]+2)>>2;
+      src+=step;
+      rgba.data[d++]=v;
+      rgba.data[d++]=v;
+      rgba.data[d++]=v;
+      rgba.data[d++]=255;
+    }
+  }
+  g.putImageData(rgba,0,0);
+  return out;
+}
+
+function drawPlate() {
+  const plate=state.plate;
+  const r=discRadius(), size=2*r;
+  const left=state.width/2-(1+state.disc.x)*r;
+  const top=state.height/2-(1+state.disc.y)*r;
+  let layer=plate.levels[0];
+  for (const level of plate.levels) {
+    if (level.w>=size*rasterRatio()-1e-7) layer=level;
+  }
+  const unit=layer.tile*size/layer.w;
+  const cols=Math.ceil(layer.w/layer.tile);
+  const xmin=Math.max(0,Math.floor(-left/unit)), xmax=Math.min(cols,Math.ceil((state.width-left)/unit));
+  const ymin=Math.max(0,Math.floor(-top/unit)), ymax=Math.min(cols,Math.ceil((state.height-top)/unit));
+  const visible=[];
+  for (let y=ymin;y<ymax;y++) for (let x=xmin;x<xmax;x++) {
+    const dx=left+(x+.5)*unit-state.width/2,dy=top+(y+.5)*unit-state.height/2;
+    visible.push({x,y,dist:dx*dx+dy*dy});
+  }
+  // Strip TIFFs are read in row order. Sorting them by radius instead
+  // would evict the shared bands and read the same source rows repeatedly.
+  if (plate.remote || layer.tiled || layer.gray) visible.sort((a,b)=>a.dist-b.dist);
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(left+r,top+r,r,0,Math.PI*2);
+  ctx.clip();
+  const paint=entry=>{
+    const factor=size/entry.layer.w;
+    const px=entry.x*entry.layer.tile,py=entry.y*entry.layer.tile;
+    const x0=snapPixel(left+px*factor),y0=snapPixel(top+py*factor);
+    const x1=snapPixel(left+(px+entry.image.width)*factor);
+    const y1=snapPixel(top+(py+entry.image.height)*factor);
+    ctx.drawImage(entry.image,x0,y0,x1-x0,y1-y0);
+  };
+  const ready=[];
+  for (const {x,y} of visible) {
+    const key='lroc/'+layer.w+'/'+x+'/'+y;
+    const entry=cacheTile(state.tiles,key,null);
+    state.tiles.delete(key);
+    state.tiles.set(key,entry);
+    if (!entry.plate) Object.assign(entry,{plate,layer,x,y});
+    if (entry.ready) ready.push(entry);
+  }
+  // Cover a layer transition with already decoded neighbouring levels.
+  // Never stretch the text layer or schedule extra reads for the preview.
+  if (ready.length<visible.length) {
+    for (const entry of state.tiles.values()) {
+      if (entry.plate===plate && entry.ready && entry.layer!==layer &&
+          entry.layer.w>=layer.w/2.01 && entry.layer.w<=layer.w*2.01) paint(entry);
+    }
+  }
+  for (const entry of ready) paint(entry);
+  toneArea(left,top,size,size);
+  ctx.restore();
+}
+
+function clearPlateCache() {
+  for (const entry of state.tiles.values()) if (entry.plate) discardTile(entry);
+  state.plate?.bands?.clear();
+}
+
+function changeMap(mode) {
+  if (mode==='ortho' && !state.plate) return;
+  endInteraction();
+  if (!onDisc()) {
+    state.flatProjection=state.projection;
+    state.flatPosition={lon:state.centerLon,lat:state.centerLat};
+  } else if (mode!=='ortho') {
+    clearPlateCache();
+    state.centerLon=state.flatPosition.lon;
+    state.centerLat=state.flatPosition.lat;
+  }
+  state.projection=mode;
+  const disc=onDisc();
+  $('projection').value=mode;
+  describeBase();
+  labelView=null;
+  labelPlacements=null;
+  state.pointer=null;
+  hideTooltip();
+  clampCenter();
+  updatePositionReadout(state.centerLon,state.centerLat);
+  flushRender();
+  scheduleFeatures();
+  scheduleViewSave();
+}
+
+const availablePlates=new Map();
+let localAtlas=null;
+let atlasAvailable=false;
+let scanIssues=[];
+
+function describeBase() {
+  const status=$('lroc-status');
+  const disc=onDisc(), plate=state.plate;
+  const empty=!disc && !atlasAvailable;
+  const messages=[...scanIssues];
+  if (disc) messages.unshift(plate.name);
+  else if (empty) messages.unshift('kernels · 未找到可用底图');
+  else if (localAtlas) messages.unshift('临时全月图');
+  status.hidden=!messages.length;
+  status.dataset.error=String(empty || !!scanIssues.length);
+  status.textContent=messages.join(' · ');
+  status.title=status.textContent;
+  $('basemap').value=disc ? plate.id : 'sldem';
+  $('basemap').disabled=empty;
+  $('projection').disabled=disc || empty;
+  $('export-map').disabled=empty;
+  $('image-size').textContent=empty?'—':disc ? plate.size+' × '+plate.size : '184320 × 92160';
+  $('image-size').title=disc ? 'LROC WAC · NASA/GSFC/Arizona State University' : 'SLDEM2015 + LOLA，固定西向 12° 地形晕渲';
+  $('sample-title').textContent=disc ? '盘心采样' : '赤道采样';
+  $('image-sampling').textContent=empty?'—':disc ? (3474800/plate.size).toFixed(1)+' m/px' : '59.2 m/px';
+  $('source-label').textContent=empty?'—':disc ? 'LROC WAC · NASA/GSFC/ASU · DE440s' : 'SLDEM2015 + LOLA · DE440s';
+}
+
+function chooseBase(id) {
+  if (id==='sldem') {
+    changeMap(state.flatProjection);
+    return;
+  }
+  const plate=availablePlates.get(id);
+  if (!plate) return;
+  if (plate!==state.plate) clearPlateCache();
+  state.plate=plate;
+  if (state.pendingDisc) state.disc=state.pendingDisc;
+  state.pendingDisc=null;
+  state.disc.k=clamp(state.disc.k,.6,Math.max(2,4*plate.size/Math.min(state.width,state.height)));
+  changeMap('ortho');
+}
+
+function listChoices() {
+  const select=$('basemap');
+  const flat=new Option('SLDEM + LOLA','sldem');
+  flat.disabled=!atlasAvailable;
+  select.replaceChildren(flat);
+  for (const plate of availablePlates.values()) {
+    const label=plate.id==='lroc' ? '临时' : plate.size===24000 ? '2011' : plate.tiled ? 'PYR' : 'TIF';
+    const option=new Option('LROC '+plate.size+' · '+label,plate.id);
+    option.title=plate.name;
+    select.add(option);
+  }
+}
+
+function installSources(info,rescan=false) {
+  const current=onDisc()?state.plate.id:'sldem';
+  const temporary=availablePlates.get('lroc');
+  availablePlates.clear();
+  for (const item of info.plates || []) {
+    availablePlates.set(item.id,{...item,remote:true,bands:new Map()});
+  }
+  if (temporary) availablePlates.set('lroc',temporary);
+  scanIssues=info.issues || [];
+  atlasAvailable=Boolean(localAtlas || info.levels?.length===9);
+  if (rescan) for (const entry of state.tiles.values()) discardTile(entry);
+  listChoices();
+  const first=availablePlates.keys().next().value;
+  let wanted=rescan?current:'sldem';
+  if (!rescan && state.pendingDisc) wanted=state.pendingPlateId || first;
+  if (wanted!=='sldem' && !availablePlates.has(wanted)) wanted=first;
+  if (wanted==='sldem' && !atlasAvailable) wanted=first;
+  if (!onDisc()) state.flatProjection=state.projection;
+  if (wanted && wanted!=='sldem') chooseBase(wanted);
+  else if (onDisc()) changeMap(state.flatProjection);
+  else {
+    describeBase();
+    render();
+  }
+}
+
+// Optional, session-only file chooser. The normal startup path scans kernels.
+// Blob slices reference the original file. Read only the directory and level headers.
+async function packedAtlas(file) {
+  const read=async (offset,n)=>new DataView(await filePart(file,offset,n));
+  const bad=()=>{throw new Error('全月图需要完整的 .lmap 或原版无压缩 ZIP')};
+  const end=await read(file.size-22,22);
+  const directory=end.getUint32(16,true), length=end.getUint32(12,true);
+  if (end.getUint32(0,true)!==0x06054b50 || end.getUint32(4,true) ||
+      end.getUint16(8,true)!==9 || end.getUint16(10,true)!==9 || end.getUint16(20,true) ||
+      length>65536 || directory+length!==file.size-22) bad();
+  const table=await read(directory,length), parts=[];
+  let pos=0, entry=0;
+  for (let i=0;i<9;i++) {
+    if (entry+46>length || table.getUint32(entry,true)!==0x02014b50 ||
+        table.getUint32(entry+42,true)!==pos) bad();
+    const h=await read(pos,30);
+    if (h.getUint32(0,true)!==0x04034b50 || h.getUint32(6,true)) bad();
+    for(let j=0;j<14;j++) if(h.getUint8(14+j)!==table.getUint8(entry+16+j)) bad();
+    const size=h.getUint32(22,true), name=h.getUint16(26,true);
+    const start=pos+30+name+h.getUint16(28,true);
+    pos=start+size;
+    if (size<16 || size!==h.getUint32(18,true) || pos>directory) bad();
+    const part=file.slice(start,pos);
+    part.name=file.name;
+    parts.push(part);
+    entry+=46+name+table.getUint16(entry+30,true)+table.getUint16(entry+32,true);
+  }
+  if (entry!==length || pos!==directory) bad();
+  return parts;
+}
+
+async function openAtlas(files) {
+  const levels=[];
+  if (files.length!==9) throw new Error('请选择一个 .lmap 或九个分层文件');
+  for (const file of files) {
+    const h=new DataView(await filePart(file,0,16));
+    const cols=h.getUint32(4,true),rows=h.getUint32(8,true),px=h.getUint32(12,true);
+    const z=px===720&&rows===128 ? 8 : Math.log2(rows);
+    if (h.getUint32(0,true)!==0x314e4d4c || !Number.isInteger(z) || z<0 || z>8 ||
+        cols!==2*rows || rows!==2**Math.min(z,7) || px!==(z===8?720:256))
+      throw new Error(file.name+' 图包头无效');
+    if (levels[z]) throw new Error('全月图重复层 z'+z);
+    const n=rows*cols+1, length=16+8*n;
+    const data=new DataView(await filePart(file,0,length));
+    const offsets=new Float64Array(n);
+    for(let i=0;i<n;i++) {
+      const v=Number(data.getBigUint64(16+i*8,true));
+      if (!Number.isSafeInteger(v) || (i===0 ? v!==length : v<=offsets[i-1] || v-offsets[i-1]>4194304))
+        throw new Error(file.name+' 索引无效');
+      offsets[i]=v;
+    }
+    if(offsets[n-1]!==file.size) throw new Error(file.name+' 文件不完整');
+    for (const i of [0,n-2]) {
+      if (offsets[i+1]-offsets[i]<12 || new TextDecoder().decode(await filePart(file,offsets[i]+4,8))!=='ftypavif')
+        throw new Error(file.name+' 图块格式无效');
+    }
+    levels[z]={file,cols,offsets};
+  }
+  return levels;
+}
+
+function wireBases() {
+  $('projection').addEventListener('change', e=>changeMap(e.target.value));
+  $('basemap').addEventListener('change',e=>chooseBase(e.target.value));
+  const button=$('lroc-import'), input=$('lroc-file'), status=$('lroc-status');
+  const scan=$('base-rescan');
+  async function run(task) {
+    if (button.disabled) return;
+    button.disabled=scan.disabled=true;
+    status.hidden=false;
+    status.dataset.error='false';
+    status.textContent='读取底图…';
+    try {await task()}
+    catch (error) {
+      status.dataset.error='true';
+      status.textContent=error.message || '文件读取失败';
+    } finally {button.disabled=scan.disabled=false}
+  }
+  scan.addEventListener('click',()=>run(async()=>{
+    const response=await fetch('/api/map/basemaps?rescan=1');
+    if (!response.ok) throw new Error('当前服务不支持重新扫描');
+    const info=await response.json();
+    localAtlas=null;
+    installSources(info,true);
+  }));
+  button.addEventListener('click',()=>input.click());
+  input.addEventListener('change',()=>{
+    const files=[...input.files];
+    input.value='';
+    if (!files.length) return;
+    run(async()=>{
+      const magic=new DataView(await filePart(files[0],0,4)).getUint32(0,true);
+      if (magic===0x04034b50 || magic===0x314e4d4c || files.length>1) {
+        const atlas=await openAtlas(files.length===1 ? await packedAtlas(files[0]) : files);
+        for (const entry of state.tiles.values()) if (!entry.plate) discardTile(entry);
+        localAtlas=atlas;
+        atlasAvailable=true;
+        listChoices();
+        chooseBase('sldem');
+        return;
+      }
+      if(files.length!==1) throw new Error('请选择一张 LROC 原图');
+      const file=files[0];
+      const plate=await openPlate(file,percent=>status.textContent='生成预览 '+percent+'%');
+      Object.assign(plate,{id:'lroc',name:file.name,tiled:plate.levels[0].tiled});
+      // A new temporary file starts at full disc unless opened via a view link.
+      if (!state.pendingDisc) state.disc={x:0,y:0,k:1};
+      availablePlates.set('lroc',plate);
+      listChoices();
+      chooseBase('lroc');
+    });
+  });
+}
+
+function lightZoneOffset() {
+  const value = Number($('light-tz') && $('light-tz').value);
+  return Number.isFinite(value) ? value : 0;
+}
+
+/** A UTC offset as the page writes it: the sign is always there, +8 or -5. */
+function formatZoneOffset(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return '+0';
+  const rounded = Math.round(number * 10) / 10;
+  const sign = rounded >= 0 ? '+' : '';
+  return sign + (Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1));
+}
+
+/** Set the date/time controls to "now" in the chosen observer time zone. */
+function setLightNow() {
+  const now = new Date(Date.now() + lightZoneOffset() * 3600 * 1000);
+  const pad = (n) => String(n).padStart(2, '0');
+  $('light-when').value = `${now.getUTCFullYear()}-${pad(now.getUTCMonth() + 1)}-`
+    + `${pad(now.getUTCDate())}T${pad(now.getUTCHours())}:${pad(now.getUTCMinutes())}`;
+}
+
+/** The selected local date/time + zone, as an ISO UTC instant. */
+function lightingWhen() {
+  const value = $('light-when') && $('light-when').value;
+  if (!value) return '';
+  const local = Date.parse(`${value.length === 16 ? `${value}:00` : value}Z`);
+  if (!Number.isFinite(local)) return '';
+  return new Date(local - lightZoneOffset() * 3600 * 1000)
+    .toISOString().slice(0, 19) + 'Z';
+}
+
+function unitVector(lon, lat) {
+  const lo = lon * Math.PI / 180;
+  const la = lat * Math.PI / 180;
+  return [Math.cos(la) * Math.cos(lo), Math.cos(la) * Math.sin(lo), Math.sin(la)];
+}
+
+function cross3(a, b) {
+  return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2],
+          a[0] * b[1] - a[1] * b[0]];
+}
+
+/** Points on the terminator, sampled as a circle in three dimensions.
+ *
+ * The terminator is the great circle whose plane is perpendicular to the Sun's
+ * direction.  Sampling it in longitude -- the old way, one point per degree --
+ * crowds the samples at the poles and, on the globe, turns the near-limb part
+ * of the curve into long straight chords between sparse projections.  A circle
+ * in three dimensions is evenly sampled in *screen* distance in every
+ * projection, so the dashed line stays a smooth arc.
+ */
+function terminatorPoints(subsolar, count = 480) {
+  const sun = unitVector(subsolar.lon, subsolar.lat);
+  const helper = Math.abs(sun[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+  const raw = cross3(sun, helper);
+  const norm = Math.hypot(raw[0], raw[1], raw[2]) || 1;
+  const e1 = raw.map((value) => value / norm);
+  const e2 = cross3(sun, e1);
+  const points = [];
+  for (let index = 0; index < count; index += 1) {
+    const angle = 2 * Math.PI * index / count;
+    const c = Math.cos(angle);
+    const s = Math.sin(angle);
+    const v = [
+      c * e1[0] + s * e2[0],
+      c * e1[1] + s * e2[1],
+      c * e1[2] + s * e2[2],
+    ];
+    points.push({
+      lon: Math.atan2(v[1], v[0]) * 180 / Math.PI,
+      lat: Math.asin(clamp(v[2], -1, 1)) * 180 / Math.PI,
+    });
+  }
+  return points;
+}
+
+/** One parallel of latitude, broken where it goes behind the globe. */
+function drawParallel(latDeg, colour, dash = [4, 4], width = 1) {
+  ctx.save();
+  ctx.beginPath();
+  let started = false;
+  for (let lon = -180; lon <= 180; lon += 2) {
+    const point = lonlatToScreen(lon, latDeg);
+    if (point.visible === false) { started = false; continue; }
+    if (!started) { ctx.moveTo(point.x, point.y); started = true; }
+    else ctx.lineTo(point.x, point.y);
+  }
+  ctx.strokeStyle = colour;
+  ctx.lineWidth = width;
+  ctx.setLineDash(dash);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function terminatorLat(lon, subsolar) {
+  const sun = unitVector(subsolar.lon, subsolar.lat);
+  const lo = lon * Math.PI / 180;
+  const a = sun[0] * Math.cos(lo) + sun[1] * Math.sin(lo);
+  const b = sun[2];
+  if (Math.abs(a) < 1e-12 && Math.abs(b) < 1e-12) return null;
+  let lat = Math.atan2(-a, b) * 180 / Math.PI;
+  if (lat > 90) lat -= 180;
+  if (lat < -90) lat += 180;
+  return lat;
+}
+
+function drawLightPoint(lon, lat, colour, label) {
+  const p = lonlatToScreen(lon, lat);
+  if (p.visible === false) return;
+  if (p.x < -40 || p.y < -40 || p.x > state.width + 40 || p.y > state.height + 40) return;
+  ctx.save();
+  ctx.strokeStyle = colour;
+  ctx.fillStyle = colour;
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(p.x - 7, p.y); ctx.lineTo(p.x + 7, p.y);
+  ctx.moveTo(p.x, p.y - 7); ctx.lineTo(p.x, p.y + 7);
+  ctx.stroke();
+  ctx.font = '10px "PingFang SC", system-ui, sans-serif';
+  ctx.textBaseline = 'bottom';
+  ctx.fillText(label, p.x + 8, p.y - 6);
+  ctx.restore();
+}
+
+function drawLightingOverlay() {
+  const light = state.lighting;
+  const marks = state.marks;
+  // Geometric marks first: they are geometry, not lighting, so they stay when
+  // the shaded tiles are switched off.
+  // When selected, the equator is drawn above the graticule's 0° parallel.
+  if (marks.equator) {
+    drawParallel(0, 'rgba(150, 200, 255, .55)');
+  }
+  if (marks.poles) {
+    drawLightPoint(0, 90, '#9ecbff', 'N');
+    drawLightPoint(0, -90, '#9ecbff', 'S');
+  }
+  if (!light) return;
+  const subsolar = light.subsolar;
+
+  if (marks.terminator) {
+    const curve = terminatorPoints(subsolar);
+    ctx.save();
+    ctx.beginPath();
+    let started = false;
+    let lastX;
+    for (const point of curve) {
+      const p = lonlatToScreen(point.lon, point.lat);
+      if (!onDisc() && Math.abs(p.x-lastX)>180*ppd()) started=false;
+      lastX=p.x;
+      if (p.visible === false) { started = false; continue; }
+      if (!started) { ctx.moveTo(p.x, p.y); started = true; }
+      else ctx.lineTo(p.x, p.y);
+    }
+    ctx.strokeStyle = 'rgba(240, 196, 120, .9)';
+    ctx.lineWidth = 1.4;
+    ctx.setLineDash([5, 4]);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  if (marks.subsolar) {
+    drawLightPoint(subsolar.lon, subsolar.lat, '#ffd166', '日下点');
+  }
+  if (marks.libration && light.sub_earth) {
+    drawLightPoint(light.sub_earth.lon, light.sub_earth.lat, '#7ae0d0', '天平动点');
+  }
+}
+
+let observationRequest = 0;
+async function loadLighting() {
+  const request = ++observationRequest;
+  const params = new URLSearchParams();
+  const when = lightingWhen();
+  if (when) params.set('when', when);
+  params.set('lat', $('light-lat').value || '0');
+  params.set('lon', $('light-lon').value || '0');
+  params.set('height_m', $('light-height').value || '0');
+  const response = await fetch('/api/map/observer?' + params.toString());
+  if (request !== observationRequest) return;
+  if (!response.ok) {
+    state.lighting = null;
+    document.querySelectorAll('[id^="mi-map-"]').forEach(node => node.textContent = '—');
+    render();
+    throw new Error((await response.json()).error);
+  }
+  const obs = await response.json();
+  if (request !== observationRequest) return;
+  state.lighting = obs;
+  const subsolar = state.lighting.subsolar;
+  const phase = state.lighting.phase || {};
+  const phaseName = state.language === 'en'
+    ? (phase.name_en || phase.name_zh || '')
+    : (phase.name_zh || phase.name_en || '');
+  const set = (id, text) => {
+    const node = $(id);
+    if (node) node.textContent = text;
+  };
+  const moon = state.lighting.moon || {};
+  const subEarth = state.lighting.sub_earth || {};
+  set('mi-map-phase', phaseName || '—');
+  set('mi-map-illum', `${Number(phase.illumination_percent || 0).toFixed(1)}%`);
+  set('mi-map-phase-angle', `${Number(phase.phase_angle_deg || 0).toFixed(2)}°`);
+  set('mi-map-age', `${Number(phase.age_days || 0).toFixed(2)} d`);
+  set('mi-map-libration', `${Number(subEarth.lon || 0).toFixed(2)}° / ${Number(subEarth.lat || 0).toFixed(2)}°`);
+  set('mi-map-subsolar', `${Number(subsolar.lon).toFixed(2)}° / ${Number(subsolar.lat).toFixed(2)}°`);
+  set('mi-map-colong', `${Number(state.lighting.colongitude || 0).toFixed(2)}°`);
+  set('mi-map-dist', `${Number(moon.distance_km || 0).toFixed(0)} / ${Number(moon.topo_distance_km || 0).toFixed(0)} km`);
+  set('mi-map-diam', `${Number(moon.angular_diameter_arcsec || 0).toFixed(1)}″`);
+  set('mi-map-alt', `${Number(moon.elevation_deg || 0).toFixed(2)}°`);
+  set('mi-map-az', `${Number(moon.azimuth_deg || 0).toFixed(2)}°`);
+  set('mi-map-ra', `${Number(moon.ra_hours || 0).toFixed(3)} h`);
+  set('mi-map-dec', `${Number(moon.dec_deg || 0).toFixed(2)}°`);
+  set('mi-map-elong', `${Number(moon.elongation_deg || 0).toFixed(2)}°`);
+  set('mi-map-sunalt', `${Number(moon.sun_elevation_deg || 0).toFixed(2)}°`);
+  set('mi-map-vel', `${Number(moon.velocity_kms || 0).toFixed(3)} km/s`);
+  set('mi-map-light', `${Number(moon.light_time_s || 0).toFixed(2)} s`);
+  render();
+}
+
+const GRATICULE_SPACINGS = [0, 60, 45, 30, 15, 10, 5, 1];
+
+function graticuleStep() {
+  if (state.graticuleSpacing) return state.graticuleSpacing;
+  if (onDisc()) return state.disc.k>=5 ? 10 : state.disc.k>=2 ? 15 : 30;
+  return state.zoom >= 5 ? 10 : state.zoom >= 3 ? 30 : 60;
+}
+
+/** The parallels worth drawing at a given step, symmetric about the equator. */
+function graticuleParallels(step) {
+  const count = Math.ceil(90 / step) - 1;
+  return Array.from({ length: count * 2 + 1 }, (_, index) => (index - count) * step);
+}
+
+/** Graticule labels: edge ticks on the flat maps, beside the lines on the globe. */
+function drawGraticule() {
+  if (!state.marks.graticule) return;
+  const step = graticuleStep();
+  const globe = onDisc();
+  const font = '9px "PingFang SC", system-ui, sans-serif';
+  // Neutral grey, not a class colour: the orange grid competed with the
+  // landform captions and repeated the warm tones of basins and maria.
+  const line = 'rgba(150, 156, 166, .26)';
+  const ink = 'rgba(224, 229, 237, .70)';
+  ctx.save();
+  ctx.font = font;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  const strokeLine = () => {
+    // One pass: the old dark underlay plus light core read as two grids.
+    ctx.strokeStyle = line;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  };
+  const label = (text, x, y) => {
+    ctx.lineWidth = 2.0;
+    ctx.strokeStyle = 'rgba(8, 11, 16, .86)';
+    ctx.strokeText(text, x, y);
+    ctx.fillStyle = ink;
+    ctx.fillText(text, x, y);
+  };
+  for (let lon = -180; lon <= 180; lon += step) {
+    let started = false;
+    ctx.beginPath();
+    for (let lat = -90; lat <= 90; lat += 5) {
+      const p = lonlatToScreen(lon, lat);
+      if (p.visible === false) { started = false; continue; }
+      if (!started) { ctx.moveTo(p.x, p.y); started = true; }
+      else ctx.lineTo(p.x, p.y);
+    }
+    strokeLine();
+    if (globe) {
+      const p = lonlatToScreen(lon, 0);
+      if (p.visible !== false && p.x > -20 && p.x < state.width + 20) {
+        label(`${Math.abs(lon)}°${lon < 0 ? 'W' : lon > 0 ? 'E' : ''}`,
+          p.x + 3, Math.max(4, p.y + 2));
+      }
+    } else {
+      // Flat maps keep the longitude numbers on the lower frame edge.
+      const p = lonlatToScreen(lon, -85);
+      if (p.visible !== false && p.x > 12 && p.x < state.width - 12) {
+        label(`${Math.abs(lon)}°${lon < 0 ? 'W' : lon > 0 ? 'E' : ''}`,
+          p.x + 3, state.height - 14);
+      }
+    }
+  }
+  for (const lat of graticuleParallels(step)) {
+    let started = false;
+    ctx.beginPath();
+    for (let lon = -180; lon <= 180; lon += 5) {
+      const p = lonlatToScreen(lon, lat);
+      if (p.visible === false) { started = false; continue; }
+      if (!started) { ctx.moveTo(p.x, p.y); started = true; }
+      else ctx.lineTo(p.x, p.y);
+    }
+    strokeLine();
+    if (globe) {
+      // On the sphere the parallel is a curve; put its number beside the
+      // middle of the visible arc, not on the window frame.
+      let at = null;
+      let best = Infinity;
+      for (let lon = -180; lon <= 180; lon += 4) {
+        const p = lonlatToScreen(lon, lat);
+        if (p.visible === false) continue;
+        if (p.y < -20 || p.y > state.height + 20) continue;
+        if (p.x < 24 || p.x > state.width - 24) continue;
+        const distance = Math.abs(p.x - state.width / 2);
+        if (distance < best) { best = distance; at = p; }
+      }
+      if (at) {
+        label(`${Math.abs(lat)}°${lat < 0 ? 'S' : lat > 0 ? 'N' : ''}`,
+          at.x + 3, at.y + 2);
+      }
+    } else {
+      const p = lonlatToScreen(-178, lat);
+      if (p.visible !== false && p.y > -20 && p.y < state.height + 20) {
+        label(`${Math.abs(lat)}°${lat < 0 ? 'S' : lat > 0 ? 'N' : ''}`,
+          5, p.y + 2);
+      }
+    }
+  }
+  ctx.restore();
+}
+
+/* ── features ───────────────────────────────────────────────────────────── */
+
+function activeFeatureClasses() {
+  const known = new Set((state.layers && state.layers.feature_classes) || []);
+  return [...state.active].filter((key) => known.has(key));
+}
+
+/** Avoidance is switched off automatically once any class is over 300%. */
+function labelAvoidanceEnabled() {
+  if (!state.avoidOverlap) return false;
+  return !Object.values(state.density || {}).some((value) => Number(value) > 3);
+}
+
+/** Is the density slider at its MAX notch: every catalogue feature, no size floor?
+ *
+ * 300% is already "every class on"; the MAX notch goes one step further and
+ * also drops the server's per-zoom diameter floor and the caption's own
+ * "big enough to be worth naming" gate.  It is a deliberate, expensive mode:
+ * the whole visible catalogue is asked for and labelled.
+ */
+function densityIsMax() {
+  return Object.values(state.density || {}).some((value) => Number(value) >= 3.5);
+}
+
+/** The set of features this density keeps, ranked rather than hashed.
+ *
+ *  A random gate at 80 % could hide a main crater while keeping its lettered
+ *  satellite, which is exactly what the reader saw.  Each class is sorted by
+ *  priority tier and then by diameter, and the first `density` share is kept:
+ *  parents before satellites, large before small.  Tier 0 is an always-on
+ *  overlay and never enters the gate.
+ */
+function densityGateSet(features = state.features) {
+  const key = JSON.stringify(state.density || {});
+  if (state.densityGate
+      && state.densityGateKey === key
+      && state.densityGateSource.length === features.length
+      && features.every((feature, index) => state.densityGateSource[index] === feature)) {
+    return state.densityGate;
+  }
+  const keep = new Set();
+  const byClass = new Map();
+  for (const feature of features) {
+    let group = byClass.get(feature.class);
+    if (!group) {
+      group = [];
+      byClass.set(feature.class, group);
+    }
+    group.push(feature);
+  }
+  for (const [className, rows] of byClass) {
+    const density = Number(state.density[className] ?? 1);
+    if (density >= 1) {
+      for (const feature of rows) keep.add(feature);
+      continue;
+    }
+    if (!(density > 0)) continue;
+    const ranked = rows.slice().sort((left, right) => (
+      labelTier(left) - labelTier(right)
+      || (Number(right.diameter_km) || 0) - (Number(left.diameter_km) || 0)
+      || String(left.name_en || '').localeCompare(String(right.name_en || ''))
+    ));
+    const count = Math.max(1, Math.round(density * ranked.length));
+    for (let index = 0; index < count; index += 1) keep.add(ranked[index]);
+  }
+  state.densityGate = keep;
+  state.densityGateSource = features;
+  state.densityGateKey = key;
+  return keep;
+}
+
+function densityPasses(feature, keep = null, prominent = false) {
+  if (Number(state.density[feature.class] ?? 1) <= 0) return false;
+  if (state.emphasis.has(feature.class)) return true;
+  if (labelTier(feature) === 0) return true;
+  if (feature.priority) return true;
+  if (MAJOR_REGION_CLASSES.has(feature.class)) return true;
+  return prominent || (keep || densityGateSet()).has(feature);
+}
+
+// Respect a manually selected density across zoom changes. The default
+// budgets labels by visible area, so an overview stays legible on small screens.
+function autoLabelDensity() {
+  const slider = $('label-density');
+  if (!slider || !state.autoDensity) return;
+  const world = worldSize();
+  const area = onDisc() ? Math.min(state.width*state.height,Math.PI*discRadius()**2)
+    : Math.min(world.w*state.scale,state.width)*Math.min(2*ordinate(latLimit())*ppd(),state.height);
+  const percent = clamp(Math.round(area / 65 / Math.max(1, state.features.length)), 1, 100);
+  for (const layer of state.layers?.layers || []) {
+    if (layer.type === 'features') state.density[layer.id] = percent / 100;
+  }
+  slider.value = String(percent / 100);
+  $('density-value').textContent = percent + '%';
+  paintRange(slider);
+}
+
+function scheduleFeatures() {
+  if (state.featureTimer) clearTimeout(state.featureTimer);
+  state.featureSeq++;
+  state.featureTimer = setTimeout(refreshFeatures, 180);
+}
+
+async function refreshFeatures() {
+  clearTimeout(state.featureTimer);
+  state.featureTimer = null;
+  const classes = activeFeatureClasses();
+  if (!classes.length) {
+    state.features = [];
+    state.featureTotal = 0;
+    updateFeatureCount();
+    render();
+    return true;
+  }
+  let west, east, north, south;
+  if (onDisc()) {
+    // On a fixed disc latitude follows y alone. At the limb all
+    // longitudes up to 90 degrees may enter the viewport.
+    const d=state.disc, r=discRadius();
+    north=-Math.asin(clamp(d.y-state.height/(2*r),-1,1))/RAD;
+    south=-Math.asin(clamp(d.y+state.height/(2*r),-1,1))/RAD;
+    const cosMin=Math.max(1e-10,Math.cos(Math.max(Math.abs(north),Math.abs(south))*RAD));
+    const x0=d.x-state.width/(2*r), x1=d.x+state.width/(2*r);
+    west=Math.asin(clamp(x0<0 ? x0/cosMin : x0,-1,1))/RAD;
+    east=Math.asin(clamp(x1>0 ? x1/cosMin : x1,-1,1))/RAD;
+  } else {
+    const half=state.width/(2*ppd());
+    west=half>=179.999 ? -180 : wrapLon(state.centerLon-half);
+    east=half>=179.999 ? 180 : wrapLon(state.centerLon+half);
+    north=Math.min(latLimit(),latitudeAt(0));
+    south=Math.max(-latLimit(),latitudeAt(state.height));
+  }
+  // An emphasized class asks for the whole family, so the request has to use
+  // the wide limit and drop the per-zoom size floor even at low density.
+  const max = densityIsMax() || state.emphasis.size > 0;
+  const query = new URLSearchParams({
+    west: String(west), east: String(east),
+    south: String(south), north: String(north),
+    classes: classes.join(','),
+    // Text-follow needs the paths even when the outline itself is hidden,
+    // so the query carries them whenever either switch is on.
+    outlines: (state.outlines || state.textFollow) ? '1' : '0',
+    // The tile zoom stays the flat map's; the catalogue's size floor follows
+    // the *magnification* the reader is actually looking at.
+    zoom: String(max ? 8 : Math.floor(viewZoom())),
+    limit: String(max || onDisc() ? 12000 : 5000),
+  });
+  const seq = ++state.featureSeq;
+  try {
+    const response = await fetch('/api/map/features?' + query.toString());
+    if (!response.ok) throw new Error(await response.text());
+    const payload = await response.json();
+    if (seq !== state.featureSeq) return;
+    state.features = (payload.features || []).filter(f => onDisc()
+      ? Math.abs(wrapLon(f.lon))<=90 : Math.abs(f.lat)<=latLimit());
+    autoLabelDensity();
+    state.featureTotal = Number(payload.total) || state.features.length;
+    updateFeatureCount();
+    render();
+    return true;
+  } catch (error) {
+    if (seq !== state.featureSeq) return;
+    setStatus('标注载入失败：' + String(error.message || error));
+  }
+}
+
+function featurePixels(feature) {
+  const screen = lonlatToScreen(feature.lon, feature.lat);
+  const world = worldSize();
+  const kmPerPixel = onDisc() ? 1737.4/discRadius() : (KM_PER_DEGREE * Math.cos(feature.lat * Math.PI / 180))
+    / ((world.w / 360) * state.scale);
+  const diameter = Math.max(0, Number(feature.diameter_km) || 0);
+  const diameterPx = kmPerPixel > 0 ? diameter / kmPerPixel : 0;
+  const radius = Math.max(2.2, Math.min(48, diameterPx / 2));
+  return {
+    screen,
+    radius,
+    apparent: radius,
+    kmPerPixel,
+    diameter,
+    diameterPx,
+    marker: Math.max(1.7, Math.min(4, radius * 0.5)),
+  };
+}
+
+function insideScreen(point, margin) {
+  const pad = margin ?? 12;
+  return point.x >= -pad && point.x <= state.width + pad
+    && point.y >= -pad && point.y <= state.height + pad;
+}
+
+/** Does any part of a feature's outline cross the view?
+ *
+ * The marker is the catalogue centre, and at high magnification a long rille's
+ * centre is often outside the frame while the rille itself runs right through
+ * it.  Filtering on the centre alone is why some rilles vanished exactly when
+ * the reader zoomed in to look at them.
+ */
+function outlineOnScreen(feature, margin) {
+  return !!visibleOutlineAnchor(feature, margin);
+}
+
+/** The visible piece of a feature's outline nearest the middle of the view.
+ *
+ *  A long rille or mountain chain can run through the frame with its catalogue
+ *  centre outside it.  Its caption then belongs on the visible piece, not at a
+ *  centre that is off-picture.
+ */
+function visibleOutlineAnchor(feature, margin) {
+  const outline = feature && feature.outline;
+  const segments = outline && projectOutlineSegments(outline, true);
+  if (!segments) return null;
+  const middleX = state.width / 2;
+  const middleY = state.height / 2;
+  let best = null;
+  let bestDistance = Infinity;
+  for (const path of segments) {
+    for (let index = 1; index < path.length; index += 1) {
+      const point = nearestVisibleOutlinePoint(path[index - 1], path[index], margin);
+      if (!point) continue;
+      const distance = (point.x - middleX) ** 2 + (point.y - middleY) ** 2;
+      if (distance < bestDistance) {
+        best = point;
+        bestDistance = distance;
+      }
+    }
+  }
+  return best;
+}
+
+// Clip to the viewport before taking the closest point. At high zoom, a
+// visible segment can cross the viewport with both catalogue vertices outside.
+function nearestVisibleOutlinePoint(a, b, pad = 12) {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  let lo = 0, hi = 1;
+  for (const [start, delta, limit] of [[a.x, dx, state.width], [a.y, dy, state.height]]) {
+    if (delta === 0) {
+      if (start < -pad || start > limit + pad) return null;
+      continue;
+    }
+    const near = (-pad - start) / delta;
+    const far = (limit + pad - start) / delta;
+    lo = Math.max(lo, Math.min(near, far));
+    hi = Math.min(hi, Math.max(near, far));
+    if (lo > hi) return null;
+  }
+  const lengthSq = dx * dx + dy * dy;
+  const t = lengthSq ? clamp(((state.width / 2 - a.x) * dx
+    + (state.height / 2 - a.y) * dy) / lengthSq, lo, hi) : 0;
+  return {x: a.x + t * dx, y: a.y + t * dy};
+}
+
+/** Font size for the map's names, or the reader's typed value. */
+function labelFontPx() {
+  const typed = Number(state.labelFont);
+  return Number.isFinite(typed) && typed >= 6 ? Math.min(64, typed) : 11;
+}
+
+/** Is this feature drawn as highlighted: selected, or in an emphasized class? */
+function featureHighlighted(feature) {
+  return !!feature && (state.selected === feature
+    || state.emphasis.has(feature.class));
+}
+
+/** A class colour, or one text colour for every name. */
+function labelColourFor(feature) {
+  if (!state.labelColour) return state.textColor || '#eef2ff';
+  return LAYER_COLORS[feature.class] || '#c9d4e6';
+}
+
+/** The colour of the *name*: a main crater is white, its satellites are not.
+ *
+ *  The marker and the rim keep the class colour -- this is a typographic
+ *  distinction, not a second category colour.
+ */
+function labelTextColourFor(feature) {
+  if (state.labelColour && feature && feature.class === 'crater'
+      && !satelliteLetter(feature)) {
+    // Brighter and cooler than the satellite's class blue, without losing the
+    // blue family altogether.
+    return '#e6f4ff';
+  }
+  return labelColourFor(feature);
+}
+
+/** The line dash for 线条. */
+function outlineDash() {
+  if (state.outlineStyle === 'dash') return [6, 4];
+  if (state.outlineStyle === 'dot') return [1.5, 3];
+  return [];
+}
+
+/** Priority tier for one map caption; see the class constants above. */
+function labelTier(feature) {
+  // 隐藏高权重清单: a row in priority_features.csv lifts its feature to the
+  // top ordinary tier without adding a visible category switch.
+  if (feature && feature.priority) return 1;
+  const key = feature.class;
+  if (LABEL_TIER0.has(key)) return 0;
+  if (LABEL_TIER1.has(key)) return 1;
+  // 月海/月湖/月沼/月湾 are the map's largest named tracts and the first thing
+  // a reader looks for; give them the top ordinary tier together, with maria
+  // sorted ahead by their larger diameter.
+  if (MAJOR_REGION_CLASSES.has(key)) return 1;
+  if (LABEL_TIER2.has(key)) return 2;
+  // 着陆点 are small and easy to lose under a crowd of crater names, but they
+  // are also what a reader is most often looking for.  Give them the maria's
+  // tier so they are placed early enough to take part in avoidance instead of
+  // being dropped by it; their labels still collide-check like every other.
+  if (key === 'statio') return 1;
+  const diameter = Number(feature.diameter_km) || 0;
+  if (key === 'crater') {
+    // A satellite crater never outranks its parent: the parent is the place,
+    // the letter is a detail on it.  Within the satellite tier the ordinary
+    // diameter sort puts the larger ones first.
+    if (satelliteLetter(feature)) return 4;
+    return diameter >= LARGE_CRATER_KM ? 2 : 3;
+  }
+  return 5;
+}
+
+/** Caption size by priority tier: a nudge, except 月海 which is much larger. */
+function labelFontFor(feature) {
+  if (feature && feature.class === 'crater') {
+    // The reader's 字号强调 is the parent-minus-satellite difference in points;
+    // the pair stays centred on the base size.
+    const emphasis = Math.max(0, Number(state.craterEmphasis) || 0);
+    return Math.max(6, labelFontPx()
+      + (satelliteLetter(feature) ? -0.5 * emphasis : 0.5 * emphasis));
+  }
+  const tier = labelTier(feature);
+  const delta = tier === 0 ? 1.0
+    : tier === 1 ? 3.5
+      : tier === 2 ? 0.5
+        : tier === 3 ? 0
+          : -0.5;
+  return Math.max(6, labelFontPx() + delta);
+}
+
+/** Put the label layer and the class switches back to their first-paint state.
+ *
+ * The page starts with 轮廓, 文字跟随轮廓 and 月海使用圆形轮廓 on, every
+ * ordinary class on except the atlas lists, and automatic density.  Resetting to
+ * anything else would be a different page from the one just opened.
+ */
+function resetLabelSettings() {
+  const setValue = (id, value) => {
+    const node = $(id);
+    if (!node) return;
+    if (node.type === 'checkbox') node.checked = !!value;
+    else node.value = String(value);
+  };
+  state.labelFont = 0;
+  state.labelColour = true;
+  state.textColor = '#eef2ff';
+  state.textStroke = '#030509';
+  state.textStrokeWidth = 1.2;
+  state.markerStroke = '#030509';
+  state.markerStrokeWidth = 0.6;
+  state.textBold = false;
+  state.outlineColor = '#b4d6ff';
+  state.outlineWidth = 1;
+  state.outlineStyle = 'solid';
+  state.avoidOverlap = true;
+  state.outlines = true;
+  state.craterOnlyOutlines = false;
+  $('crater-only-outlines').checked = false;
+  state.textFollow = true;
+  state.roundOutlines = true;
+  state.linearOutlines = true;
+  state.mountainOutlines = true;
+  state.satelliteFull = true;
+  state.satellites = true;
+  state.craterSuffix = false;
+  state.craterEmphasis = 1.5;
+  setValue('label-font', '');
+  setValue('label-colour', true);
+  setValue('text-color', '#eef2ff');
+  setValue('text-stroke', '#030509');
+  setValue('text-stroke-width', '1.2');
+  setValue('marker-stroke', '#030509');
+  setValue('marker-stroke-width', '0.6');
+  setValue('text-bold', false);
+  setValue('outline-color', '#b4d6ff');
+  setValue('outline-width', '1');
+  setValue('outline-style', 'solid');
+  setValue('label-overlap', false);
+  setValue('outline-toggle', true);
+  setValue('text-follow-toggle', true);
+  setValue('round-outline-toggle', true);
+  setValue('linear-outline-toggle', true);
+  setValue('mountain-outline-toggle', true);
+  setValue('label-satellites', true);
+  setValue('label-crater-suffix', true);
+  setValue('label-crater-emphasis', '1.5');
+  if ($('label-satellite')) {
+    $('label-satellite').setAttribute('aria-pressed', 'true');
+    $('label-satellite').textContent = 'A';
+  }
+  const density = $('label-density');
+  if (density) {
+    state.autoDensity = true;
+    density.value = '0.15';
+    paintRange(density);
+  }
+  if ($('density-value')) $('density-value').textContent = '15%';
+  for (const layer of (state.layers && state.layers.layers) || []) {
+    if (layer.type !== 'features') continue;
+    state.density[layer.id] = 0.15;
+  }
+  state.emphasis.clear();
+  for (const input of document.querySelectorAll('#label-classes input')) {
+    const key = input.dataset.layer;
+    const layer = ((state.layers && state.layers.layers) || [])
+      .find((row) => row.id === key);
+    if (!layer) continue;
+    input.checked = Boolean(layer.default);
+    if (layer.default) state.active.add(key);
+    else state.active.delete(key);
+    const chip = input.closest('.cls-chip');
+    if (chip) paintClassChip(chip, key);
+  }
+  updateLayerHint();
+  refreshFeatures();
+  render();
+}
+
+//: The caption boxes of the last full layout pass.  Selecting a feature is a
+//: style change, not a new map: reusing these boxes keeps every name where the
+//: reader last saw it instead of letting a bold glyph re-run the avoidance.
+let labelPlacements = null;
+let selectionOnlyLayout = false;
+
+// A single viewport-sized bitmap avoids repeated label placement on tile
+// arrivals and short pans. A settled frame always rebuilds hit targets.
+const labelBitmap = document.createElement('canvas');
+let labelView = null;
+function blitLabels(dx,dy) {
+  ctx.save();
+  ctx.resetTransform();
+  ctx.drawImage(labelBitmap,Math.round(dx*state.dpr),Math.round(dy*state.dpr));
+  ctx.restore();
+}
+function paintFeatureLayer(reuse) {
+  const prev = labelView;
+  if (reuse && prev && prev.mode===state.projection && prev.k===state.disc.k && prev.zoom === state.zoom && prev.scale === state.scale
+      && state.features === prev.features && labelBitmap.width === canvas.width
+      && labelBitmap.height === canvas.height && !selectionOnlyLayout) {
+    const dx = onDisc() ? (prev.x-state.disc.x)*discRadius() : wrapLon(prev.lon-state.centerLon)*ppd();
+    const dy = onDisc() ? (prev.y-state.disc.y)*discRadius() : (ordinate(state.centerLat)-ordinate(prev.lat))*ppd();
+    if ((Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) || (state.drag &&
+        Math.abs(dx) < state.width / 4 && Math.abs(dy) < state.height / 4)) {
+      blitLabels(dx,dy);
+      return;
+    }
+  }
+  if (labelBitmap.width !== canvas.width) labelBitmap.width = canvas.width;
+  if (labelBitmap.height !== canvas.height) labelBitmap.height = canvas.height;
+  const main = ctx;
+  try {
+    ctx = labelBitmap.getContext('2d');
+    ctx.resetTransform();
+    ctx.clearRect(0, 0, labelBitmap.width, labelBitmap.height);
+    ctx.setTransform(state.dpr,0,0,state.dpr,0,0);
+    drawFeatures();
+    labelView = {mode:state.projection,...state.disc,zoom:state.zoom, scale:state.scale, lon:state.centerLon,
+                 lat:state.centerLat, features:state.features};
+  } finally {
+    ctx = main;
+  }
+  blitLabels(0,0);
+}
+
+function drawFeatures() {
+  state.labelHits = [];
+  const reuse = selectionOnlyLayout && Array.isArray(labelPlacements);
+  selectionOnlyLayout = false;
+  if (!state.labels) return;
+  const classes = new Set(activeFeatureClasses());
+  if (!classes.size) return;
+  const visible = [];
+  for (const feature of state.features) {
+    if (!classes.has(feature.class)) continue;
+    if (!state.satellites && satelliteLetter(feature)) continue;
+    const tier = labelTier(feature);
+    const emphasized = state.emphasis.has(feature.class);
+    if (Number(state.density[feature.class] ?? 1) <= 0) continue;
+    const pixels = featurePixels(feature);
+    if (!pixels.screen.visible) continue;
+    const centreVisible = pixels.screen.visible !== false && insideScreen(pixels.screen, 0);
+    const anchor = centreVisible ? null : visibleOutlineAnchor(feature, 30);
+    if (!centreVisible && !anchor) continue;
+    visible.push({
+      feature, ...pixels, tier, anchor,
+      partial: !centreVisible && !!anchor,
+      emphasized,
+    });
+  }
+  const keep = densityGateSet(visible.map(item => item.feature));
+  // Broad formations can share the view, such as two rings of the same basin.
+  // Keep their names when each takes up a substantial part of the viewport.
+  const majorDiameter = Math.min(state.width, state.height) / 3;
+  const items = visible.filter(item => densityPasses(item.feature, keep,
+    Boolean(item.feature.outline) && item.diameterPx >= majorDiameter));
+  // Emphasized classes are painted last so their markers sit above every
+  // ordinary class; within each group the old tier/size order is unchanged.
+  const markerItems = [...items].sort((left, right) =>
+    Number(left.emphasized) - Number(right.emphasized)
+    || left.tier - right.tier
+    || right.feature.diameter_km - left.feature.diameter_km);
+  for (const item of markerItems) drawFeatureMarker(item);
+  // A selection change repaints the same layout: the boxes that were reserved
+  // last frame are still what the reader sees, so no name jumps.  Every other
+  // reason to redraw falls through and lays the captions out afresh.
+  if (reuse) {
+    for (const placement of labelPlacements) {
+      paintFeatureLabel(placement);
+      const box = placement.box;
+      if (!box) continue;
+      state.labelHits.push({
+        feature: placement.feature,
+        left: box.left, top: box.top, right: box.right, bottom: box.bottom,
+      });
+    }
+    return;
+  }
+  state.textTracks = {};
+  labelPlacements = [];
+  const painted = [];
+  const occupied = [];
+  // Higher tiers reserve their captions first.  Within a tier, larger features
+  // go first and avoid only the captions already placed in that or a higher
+  // tier, so one weight class does not erase the rest of its own class.
+  // Labels of emphasized classes are placed first: they reserve their space
+  // before the ordinary captions, and the ordinary ones then avoid them.
+  const labelItems = [...items].sort((left, right) =>
+    Number(right.emphasized) - Number(left.emphasized)
+    || left.tier - right.tier
+    || right.feature.diameter_km - left.feature.diameter_km);
+  for (const item of labelItems) {
+    if (item.tier === 0) continue;
+    // The selected feature's name is part of the selection, so it is placed
+    // even when the avoidance pass would have skipped it.
+    const chosen = item.feature === state.selected;
+    const placement = layoutFeatureLabel(item, occupied, chosen);
+    if (!placement) continue;
+    painted.push(placement);
+    labelPlacements.push(placement);
+    const box = placement.box;
+    state.labelHits.push({
+      feature: item.feature,
+      left: box.left, top: box.top, right: box.right, bottom: box.bottom,
+    });
+    // Tier 0 does not reserve space; normal labels do.
+    if (labelAvoidanceEnabled()) occupied.push(box);
+  }
+  // Tier 0 overlays after everything else, with no collision test at all.
+  for (const item of labelItems) {
+    if (item.tier !== 0) continue;
+    const placement = layoutFeatureLabel(item, [], true);
+    if (!placement) continue;
+    painted.push(placement);
+    labelPlacements.push(placement);
+    const box = placement.box;
+    state.labelHits.push({
+      feature: item.feature,
+      left: box.left, top: box.top, right: box.right, bottom: box.bottom,
+    });
+  }
+  // Paint the ordinary captions first and the emphasized class last, so an
+  // emphasized name is literally on top as well as first in the layout.
+  const emphasizedPlacement = (placement) => !!placement.feature
+    && state.emphasis.has(placement.feature.class);
+  painted.sort((left, right) =>
+    Number(emphasizedPlacement(left)) - Number(emphasizedPlacement(right)));
+  for (const placement of painted) paintFeatureLabel(placement);
+}
+
+/** The true-diameter circle on the sphere, projected for this map view. */
+function featureRimSegments(feature) {
+  const diameter = Number(feature.diameter_km) || 0;
+  if (!(diameter > 0)) return null;
+  const angular = (0.5 * diameter) / 1737.4;
+  const centre = unitVector(feature.lon, feature.lat);
+  const helper = Math.abs(centre[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+  const e1raw = [
+    centre[1] * helper[2] - centre[2] * helper[1],
+    centre[2] * helper[0] - centre[0] * helper[2],
+    centre[0] * helper[1] - centre[1] * helper[0],
+  ];
+  const e1norm = Math.hypot(e1raw[0], e1raw[1], e1raw[2]) || 1;
+  const e1 = e1raw.map((value) => value / e1norm);
+  const e2 = [
+    centre[1] * e1[2] - centre[2] * e1[1],
+    centre[2] * e1[0] - centre[0] * e1[2],
+    centre[0] * e1[1] - centre[1] * e1[0],
+  ];
+  const cosR = Math.cos(angular);
+  const sinR = Math.sin(angular);
+  const globe = onDisc();
+  // Pick the longitude copy nearest the middle of the view.  For a flat map
+  // the rim is then built in unwrapped longitude, so it stays one continuous
+  // ring; the half outside the canvas is simply clipped, never mirrored to the
+  // other edge as a second half-ring.
+  let lon0 = feature.lon;
+  if (!globe) {
+    // Match the copy the marker and caption use: lonlatToScreen wraps +180
+    // to −180, while the raw projection does not.  Pick the raw longitude
+    // whose centre lands on that same side of the picture.
+    const centreScreen = lonlatToScreen(feature.lon, feature.lat);
+    let best = Infinity;
+    for (const candidate of [feature.lon - 360, feature.lon, feature.lon + 360]) {
+      const point = lonlatToScreenRaw(candidate, feature.lat);
+      const distance = Math.abs(point.x - centreScreen.x);
+      if (distance < best) {
+        best = distance;
+        lon0 = candidate;
+      }
+    }
+  }
+  const segments = [];
+  let current = [];
+  const finish = () => { if (current.length >= 2) segments.push(current); current = []; };
+  let clipped=false;
+  for (let index = 0; index <= 72; index += 1) {
+    const theta = 2 * Math.PI * (index % 72) / 72;
+    const c = Math.cos(theta);
+    const s = Math.sin(theta);
+    const v = [
+      cosR * centre[0] + sinR * (c * e1[0] + s * e2[0]),
+      cosR * centre[1] + sinR * (c * e1[1] + s * e2[1]),
+      cosR * centre[2] + sinR * (c * e1[2] + s * e2[2]),
+    ];
+    let lon = Math.atan2(v[1], v[0]) * 180 / Math.PI;
+    const lat = Math.asin(Math.max(-1, Math.min(1, v[2]))) * 180 / Math.PI;
+    if (!globe) {
+      while (lon - lon0 > 180) lon -= 360;
+      while (lon - lon0 < -180) lon += 360;
+    }
+    const p = globe ? lonlatToScreen(lon, lat) : lonlatToScreenRaw(lon, lat);
+    if (p.visible === false) { finish(); clipped=true; continue; }
+    current.push(p);
+  }
+  finish();
+  return segments.length ? { segments, closed: !clipped && segments.length === 1 } : null;
+}
+
+/** Project a catalogue outline or caption path into screen-space segments.
+ *
+ *  For drawing, use the source line parts or the closed IAU ring. Caption
+ *  placement can use a continuous path such as a mountain's interior centreline.
+ */
+function projectOutlineSegments(outline, forDrawing = false) {
+  if (forDrawing && outline.paths && outline.paths.length) {
+    const segments = outline.paths.flatMap((path) => projectPathSegments(path, false));
+    return segments.length ? segments : null;
+  }
+  const hasRing = !!(outline.ring && outline.ring.length >= 2);
+  const hasPath = !!(outline.path && outline.path.length >= 2);
+  const points = forDrawing && hasRing ? outline.ring : (outline.path || outline.ring);
+  const closed = hasRing && (forDrawing || !hasPath);
+  const segments = projectPathSegments(points, closed);
+  return segments.length ? segments : null;
+}
+
+function projectPathSegments(points, closed) {
+  if (!points || points.length < 2) return [];
+  const globe = onDisc();
+  const segments = [];
+  let current = [];
+  let clipped=false;
+  let reference = globe ? points[0][0] : state.centerLon;
+  const flush = () => {
+    if (current.length >= 2) segments.push(current);
+    current = [];
+  };
+  for (const [lon, lat] of points) {
+    let unwrapped = lon;
+    while (unwrapped - reference > 180) unwrapped -= 360;
+    while (unwrapped - reference < -180) unwrapped += 360;
+    reference = unwrapped;
+    const point = globe
+      ? lonlatToScreen(unwrapped, lat)
+      : lonlatToScreenRaw(unwrapped, lat);
+    if (point.visible === false) {
+      clipped=true;
+      flush();
+      continue;
+    }
+    current.push(point);
+  }
+  flush();
+  if (!clipped && closed && segments.length === 1 && segments[0].length > 2) {
+    const first = segments[0][0];
+    const last = segments[0][segments[0].length - 1];
+    // GeoJSON rings already repeat their first point; only close an open one.
+    if (Math.hypot(first.x - last.x, first.y - last.y) > 0.01) {
+      segments[0].push(first);
+    }
+  }
+  return segments;
+}
+
+/** Paint the feature's outline; true when something was actually stroked. */
+function drawFeatureOutline(item) {
+  const { feature } = item;
+  if (state.craterOnlyOutlines && feature.class !== 'crater') return false;
+  const outline = feature.outline;
+  // 月海使用圆形轮廓: only a mare goes back to the old diameter circle.  It
+  // needs no catalogue entry, so the mode still works without the download.
+  if (state.roundOutlines && feature.class === 'mare') {
+    if (item.radius <= 3) return false;
+    const ring = featureRimSegments(feature);
+    if (!ring) return false;
+    strokeRim(ring.segments, feature);
+    return true;
+  }
+  if (!outline) {
+    // 大型撞击盆地: the IAU download has no basin polygons, so the circle
+    // comes from the gazetteer diameter as it always did.  Without this the
+    // class lost its ring when the catalogue outline became the first choice.
+    if (feature.class !== 'basin') return false;
+    const ring = featureRimSegments(feature);
+    if (!ring) return false;
+    strokeRim(ring.segments, feature);
+    return true;
+  }
+  // 显示线状地貌轮廓: the open paths (rilles, ridges, valleys) have their own
+  // switch; closed rings are area outlines.  A mountain that carries an IAU
+  // ring is painted from that ring, so it is an area outline too.
+  const ringShaped = !!(outline.ring && outline.ring.length >= 2);
+  if (!state.linearOutlines && !ringShaped
+      && (outline.paths || outline.kind === 'line' || outline.kind === 'centerline')) {
+    return false;
+  }
+  // 显示山脉/山脊轮廓 is a veto on top of the linear switch: turning it off
+  // hides both mountains and ridges while the rilles stay drawn.
+  if (!state.mountainOutlines
+      && (feature.class === 'mons' || feature.class === 'dorsum')) return false;
+  let segments = null;
+  if (outline.kind === 'circle') {
+    const radiusKm = Number(outline.radius_km) || 0;
+    if (!(radiusKm > 0)) return false;
+    const apparent = item.kmPerPixel > 0 ? (radiusKm * 2) / item.kmPerPixel : 0;
+    if (apparent < 2.4) return false;   // a two-pixel circle is just noise
+    // The gazetteer's name anchor can be rounded or offset from the rim.
+    const center = outline.center;
+    const useCenter = Array.isArray(center) && center.length===2 && center.every(Number.isFinite);
+    const rim = featureRimSegments({
+      lon: useCenter ? center[0] : feature.lon,
+      lat: useCenter ? center[1] : feature.lat,
+      diameter_km: radiusKm * 2,
+    });
+    if (!rim) return false;
+    segments = rim.segments;
+  } else {
+    // Draw source line parts or the closed ring, when available.
+    segments = projectOutlineSegments(outline, true);
+    if (!segments) return false;
+  }
+  strokeRim(segments, feature);
+  return true;
+}
+
+/** Stroke projected segments in the outline style. */
+function strokeRim(segments, feature) {
+  // 彩色: the stroke follows the feature's class colour, the same one the name
+  // uses; with 彩色 off the dedicated outline colour is the reader's choice.
+  const colour = state.labelColour
+    ? labelColourFor(feature)
+    : (state.outlineColor || labelColourFor(feature));
+  const highlight = featureHighlighted(feature);
+  ctx.save();
+  ctx.strokeStyle = colour;
+  ctx.globalAlpha = highlight ? 0.95 : 0.62;
+  ctx.lineWidth = Math.max(0.6, Number(state.outlineWidth) || 1)
+    + (highlight ? 1.0 : 0);
+  ctx.setLineDash(outlineDash());
+  ctx.beginPath();
+  for (const segment of segments) {
+    ctx.moveTo(segment[0].x, segment[0].y);
+    for (let index = 1; index < segment.length; index += 1) {
+      ctx.lineTo(segment[index].x, segment[index].y);
+    }
+  }
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+}
+
+/** Two Chaikin passes over a projected outline: no zig-zags under the glyphs. */
+function smoothPathPoints(points, passes = 2) {
+  let current = points;
+  for (let pass = 0; pass < passes; pass += 1) {
+    if (!current || current.length < 3) break;
+    const next = [current[0]];
+    for (let index = 0; index < current.length - 1; index += 1) {
+      const a = current[index];
+      const b = current[index + 1];
+      next.push({ x: a.x * 0.75 + b.x * 0.25, y: a.y * 0.75 + b.y * 0.25 });
+      next.push({ x: a.x * 0.25 + b.x * 0.75, y: a.y * 0.25 + b.y * 0.75 });
+    }
+    next.push(current[current.length - 1]);
+    current = next;
+  }
+  return current;
+}
+
+/** A ring pulled towards its own centre, for typesetting inside the outline.
+ *
+ * A closed mountain ring has no single "middle line" in the catalogue; the
+ * midpoint between its outer and inner edges is approximated by shrinking the
+ * ring about its centroid.  Longitudes are unwrapped around the first point so
+ * a ring crossing the antimeridian does not collapse to a seam.
+ */
+function insetRing(points, factor = 0.82) {
+  if (!points || points.length < 3) return points;
+  const reference = Number(points[0][0]);
+  let sumLon = 0;
+  let sumLat = 0;
+  const unwrapped = points.map(([lon, lat]) => {
+    let value = Number(lon);
+    while (value - reference > 180) value -= 360;
+    while (value - reference < -180) value += 360;
+    sumLon += value;
+    sumLat += Number(lat);
+    return [value, Number(lat)];
+  });
+  const centreLon = sumLon / unwrapped.length;
+  const centreLat = sumLat / unwrapped.length;
+  return unwrapped.map(([lon, lat]) => [
+    centreLon + (lon - centreLon) * factor,
+    centreLat + (lat - centreLat) * factor,
+  ]);
+}
+
+/** Stable key for a feature's per-session text-placement offset. */
+function textTrackKey(feature) {
+  return feature.id === undefined || feature.id === null
+    ? String(feature.name_en || '') : feature.id;
+}
+
+/** Lay a caption along the feature's traced path, without painting it.
+ *
+ *  Layout and paint are separate so a selection can reuse the boxes the last
+ *  frame reserved: the selected name used to be set bold, which widened its
+ *  measured box and made the avoidance pass shuffle every neighbouring name.
+ *  Here the text is measured in the layout weight; the highlight is a paint-
+ *  time decision.
+ */
+function layoutTextAlongPath(item, text, fontPx) {
+  // 山脉名称走轮廓内部的中线，而不是贴着外圈：IAU 给山脉的是一圈闭合
+  // 轮廓，把字压在那条线上会显得它属于边界而不是整条山脉。月溪/山脊本来
+  // 就只有轨迹，仍沿轨迹排。没有中线的闭合轮廓才退回环线。
+  const outline = item.feature.outline || {};
+  const hasPath = !!(outline.path && outline.path.length >= 2);
+  const hasRing = !!(outline.ring && outline.ring.length >= 2);
+  const useMiddle = hasPath && (item.feature.class === 'mons'
+    || outline.kind === 'line' || outline.kind === 'centerline');
+  let ground = useMiddle ? outline.path : (hasRing ? outline.ring : outline.path);
+  if (!ground || ground.length < 2) return null;
+  // A ring's typesetting path may itself be closed (Montes Rook / Cordillera).
+  // That is a different case from a plain trace: the caption runs round the
+  // whole ring, and the path must not be given a west-to-east direction.
+  const groundLast = ground[ground.length - 1];
+  const pathClosed = !!outline.path_closed
+    || (useMiddle && Math.abs(Number(ground[0][0]) - Number(groundLast[0])) < 1e-4
+        && Math.abs(Number(ground[0][1]) - Number(groundLast[1])) < 1e-4);
+  const closedGround = !useMiddle || pathClosed;
+  // A closed ring without its own midline belongs between its two edges, not
+  // on the outer stroke: pull the typesetting path towards the middle.  A
+  // catalogue midline is already in the middle and is left alone.
+  if (!useMiddle) ground = insetRing(ground);
+  const segments = projectOutlineSegments(
+    closedGround ? { ring: ground } : { path: ground }, closedGround);
+  if (!segments) return null;
+  let route = null;
+  for (const segment of segments) {
+    let length = 0;
+    for (let index = 1; index < segment.length; index += 1) {
+      length += Math.hypot(segment[index].x - segment[index - 1].x,
+                           segment[index].y - segment[index - 1].y);
+    }
+    if (!route || length > route.length) route = { segment, length };
+  }
+  if (!route) return null;
+  let points = smoothPathPoints(route.segment, 2);
+  const chars = Array.from(String(text));
+  const spacing = Math.max(0.8, fontPx * 0.12);
+  ctx.font = `${state.textBold ? '600 ' : ''}${fontPx}px "PingFang SC", system-ui, sans-serif`;
+  const widths = chars.map((char) => ctx.measureText(char).width);
+  const total = widths.reduce((sum, width) => sum + width, 0)
+    + spacing * Math.max(0, chars.length - 1);
+
+  const measurePath = (path) => {
+    const cumulative = [0];
+    let length = 0;
+    for (let index = 1; index < path.length; index += 1) {
+      length += Math.hypot(path[index].x - path[index - 1].x,
+                           path[index].y - path[index - 1].y);
+      cumulative.push(length);
+    }
+    const place = (distance) => {
+      let index = 1;
+      while (index < cumulative.length - 1 && cumulative[index] < distance) {
+        index += 1;
+      }
+      const span = cumulative[index] - cumulative[index - 1] || 1;
+      const t = Math.max(0, Math.min(1,
+        (distance - cumulative[index - 1]) / span));
+      const a = path[index - 1], b = path[index];
+      return {
+        x: a.x + (b.x - a.x) * t,
+        y: a.y + (b.y - a.y) * t,
+        angle: Math.atan2(b.y - a.y, b.x - a.x),
+      };
+    };
+    return { path, cumulative, length, place };
+  };
+
+  /** The straightest, most upright visible window on this path for the caption.
+   *
+   * A looped rille has an endpoint direction that says nothing about the arc
+   * the text lands on; scoring the whole path on both orientations keeps the
+   * run from starting on the return leg and reading backwards.
+   */
+  const bestWindow = (measured) => {
+    const { length, place } = measured;
+    if (length < total) return null;
+    const step = Math.max(1, total / 16);
+    let best = null;
+    for (let start = 0; start <= length - total; start += step) {
+      const angles = [];
+      for (let sample = 0; sample <= 6; sample += 1) {
+        const point = place(start + total * sample / 6);
+        if (!insideScreen(point, -fontPx)) break;
+        angles.push(point.angle);
+      }
+      if (angles.length !== 7) continue;
+      for (let index = 1; index < angles.length; index += 1) {
+        while (angles[index] - angles[index - 1] > Math.PI) {
+          angles[index] -= Math.PI * 2;
+        }
+        while (angles[index] - angles[index - 1] < -Math.PI) {
+          angles[index] += Math.PI * 2;
+        }
+      }
+      const spread = Math.max(...angles) - Math.min(...angles);
+      const middle = angles[3];
+      const horizontal = Math.abs(Math.cos(middle))
+        >= Math.abs(Math.sin(middle));
+      const upright = horizontal ? Math.cos(middle) : Math.sin(middle);
+      const centre = 1 - Math.abs((start + total / 2) - length / 2)
+        / Math.max(length / 2, 1e-6);
+      const score = (1 - Math.min(1, spread / Math.PI)) * 2
+        + Math.max(0, upright) * 1.6 + centre * 0.35;
+      if (!best || score > best.score) best = { start, score };
+    }
+    return best;
+  };
+
+  const forward = measurePath(points);
+  const backward = measurePath(points.slice().reverse());
+  // 线状地貌的阅读方向由轮廓两端的地面坐标决定：从西端点到东端点。若投影
+  // 把画面东西翻转（望远镜视或某些视角），再翻回来让字保持从左到右 ——
+  // 两种情形都是整段文字一个朝向，不会因为拖动经过弯道而逐字倒转。
+  let eastward = true;
+  if (!closedGround && ground.length >= 2) {
+    let delta = Number(ground[ground.length - 1][0]) - Number(ground[0][0]);
+    while (delta > 180) delta -= 360;
+    while (delta < -180) delta += 360;
+    eastward = delta >= 0;
+  }
+  let chosen;
+  let choice;
+  if (closedGround) {
+    const forwardChoice = bestWindow(forward);
+    const backwardChoice = bestWindow(backward);
+    chosen = backwardChoice && (!forwardChoice
+      || backwardChoice.score > forwardChoice.score + 1e-6)
+      ? backward : forward;
+    choice = chosen === forward ? forwardChoice : backwardChoice;
+  } else {
+    chosen = eastward ? forward : backward;
+    const first = chosen.path[0];
+    const last = chosen.path[chosen.path.length - 1];
+    if (first.x > last.x) chosen = chosen === forward ? backward : forward;
+    choice = bestWindow(chosen);
+  }
+  if (!choice) return null;
+  points = chosen.path;
+  const length = chosen.length;
+  const place = chosen.place;
+  if (length < total * 0.75) return null;
+  // A selected linear feature can be nudged along its own trace.  The shift is
+  // a fraction of the available start range, so it survives zooming; it is
+  // kept in state (not in the URL or settings) and is lost on refresh.
+  const key = textTrackKey(item.feature);
+  const shift = Number(state.labelShift[key]) || 0;
+  const range = Math.max(1, length - total);
+  let start = choice.start + shift * range;
+  const first = points[0], last = points[points.length - 1];
+  // A closed ring loops at its seam; an open centreline or trace does not.
+  const loop = closedGround
+    || Math.hypot(last.x - first.x, last.y - first.y) < length * 0.18;
+  if (loop) {
+    start = ((start % range) + range) % range;
+  } else {
+    start = clamp(start, 0, range);
+  }
+  const need = (left, right) => (left + right) / 2
+    + Math.max(1.2, spacing * 0.9);
+  const layout = (start) => {
+    const spots = [];
+    let position = start;
+    let previous = null;
+    for (let index = 0; index < chars.length; index += 1) {
+      let spot = place(position + widths[index] / 2);
+      let guard = 0;
+      while (previous && guard < 4000
+             && Math.hypot(spot.x - previous.x, spot.y - previous.y)
+                < need(widths[index - 1], widths[index])) {
+        position += 0.5;
+        spot = place(position + widths[index] / 2);
+        guard += 1;
+      }
+      if (position + widths[index] / 2 > length) return null;
+      spots.push({ ...spot, char: chars[index] });
+      previous = spot;
+      position += widths[index] + (index + 1 < chars.length ? spacing : 0);
+    }
+    return { spots, end: position };
+  };
+  const placed = layout(start);
+  if (!placed) return null;
+  const spots = placed.spots;
+  if (spots.some(spot => !insideScreen(spot, -fontPx / 2))) return null;
+  let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
+  for (const spot of spots) {
+    left = Math.min(left, spot.x);
+    right = Math.max(right, spot.x);
+    top = Math.min(top, spot.y - fontPx * 0.7);
+    bottom = Math.max(bottom, spot.y + fontPx * 0.7);
+  }
+  if (!(right > left)) return null;
+  state.textTracks[key] = {
+    length,
+    range,
+    base: choice.start,
+    start,
+    loop,
+    tangent: place(start + total / 2).angle,
+  };
+  return {
+    kind: 'along',
+    feature: item.feature,
+    text,
+    fontPx,
+    spots,
+    box: { left, right, top, bottom },
+  };
+}
+
+/** Paint a caption laid out by :func:`layoutTextAlongPath`. */
+function paintTextAlongPath(placement) {
+  const { feature, fontPx, spots } = placement;
+  const highlight = featureHighlighted(feature);
+  const colour = labelTextColourFor(feature);
+  const bold = (state.textBold || highlight) ? '600 ' : '';
+  ctx.save();
+  ctx.font = `${bold}${fontPx}px "PingFang SC", system-ui, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  const strokeWidth = Number(state.textStrokeWidth) || 0;
+  spots.forEach((spot) => {
+    // One orientation for the whole run: no per-character ±180° flip, which
+    // is what made a dragged caption turn upside down glyph by glyph when it
+    // crossed the steep part of its own path.
+    const angle = spot.angle;
+    ctx.save();
+    ctx.translate(spot.x, spot.y);
+    ctx.rotate(angle);
+    if (strokeWidth > 0) {
+      ctx.lineWidth = Math.min(6, strokeWidth);
+      ctx.strokeStyle = state.textStroke || 'rgba(3, 5, 9, .92)';
+      ctx.strokeText(spot.char, 0, 0);
+    }
+    ctx.fillStyle = highlight ? '#ffffff' : colour;
+    if (highlight) {
+      ctx.shadowColor = colour;
+      ctx.shadowBlur = 8;
+    }
+    ctx.fillText(spot.char, 0, 0);
+    ctx.restore();
+  });
+  ctx.restore();
+}
+
+/** Draw a caption along the feature's path in one call (tests and ad-hoc use). */
+function textAlongPath(item, text, fontPx, colour, highlight) {
+  const placement = layoutTextAlongPath(item, text, fontPx);
+  if (!placement) return null;
+  paintTextAlongPath(placement);
+  return placement.box;
+}
+
+function drawFeatureMarker(item) {
+  const { feature, screen, radius } = item;
+  const colour = labelColourFor(feature);
+  const fontPx = labelFontPx();
+  let rimDrawn = false;
+  const highlight = featureHighlighted(feature);
+  ctx.save();
+  // 轮廓: the catalogue's own shape — circle, traced path or ring.  A feature
+  // with no outline keeps its marker so it is still locatable.
+  if (state.outlines && (state.roundOutlines || feature.outline
+      || feature.class === 'basin') && state.outlineStyle !== 'none') {
+    rimDrawn = drawFeatureOutline(item);
+  }
+  if (feature.class === 'statio') {
+    // A landing site is a crosshair, like the full-disk page: the diamond was
+    // the old "point class" marker and read as a measured shape it never had.
+    const half = Math.max(4, fontPx * 0.3) * (highlight ? 1.35 : 1);
+    ctx.strokeStyle = colour;
+    ctx.globalAlpha = 1;
+    ctx.lineWidth = Math.max(1, fontPx * 0.06) + (highlight ? 1 : 0);
+    ctx.shadowColor = highlight ? colour : 'transparent';
+    ctx.shadowBlur = highlight ? 7 : 0;
+    ctx.beginPath();
+    ctx.moveTo(screen.x - half, screen.y);
+    ctx.lineTo(screen.x + half, screen.y);
+    ctx.moveTo(screen.x, screen.y - half);
+    ctx.lineTo(screen.x, screen.y + half);
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+  if (rimDrawn || REGION_LABEL_CLASSES.has(feature.class)) {
+    ctx.restore();
+    return;
+  }
+  ctx.beginPath();
+  const size = (highlight ? 1.8 : 1) * item.marker;
+  if (feature.class === 'mons' || feature.class === 'dorsum') {
+    const half = Math.max(3, size);
+    ctx.moveTo(screen.x, screen.y - half);
+    ctx.lineTo(screen.x + half, screen.y + half * 0.7);
+    ctx.lineTo(screen.x - half, screen.y + half * 0.7);
+    ctx.closePath();
+  } else {
+    ctx.arc(screen.x, screen.y, size, 0, Math.PI * 2);
+  }
+  ctx.fillStyle = colour;
+  ctx.globalAlpha = 1;
+  ctx.shadowColor = highlight ? colour : 'transparent';
+  ctx.shadowBlur = highlight ? 7 : 0;
+  ctx.fill();
+  const markerStroke = Number(state.markerStrokeWidth) || 0;
+  if (markerStroke >= 0.6) {
+    ctx.globalAlpha = 0.9;
+    ctx.lineWidth = Math.min(3, markerStroke) + (highlight ? 0.8 : 0);
+    ctx.strokeStyle = state.markerStroke || '#030509';
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** Reserve a caption's place without painting it.
+ *
+ *  The box this returns is what the avoidance pass remembers for the frame.
+ *  Measuring in the layout weight (not the highlighted weight) is deliberate:
+ *  selecting a feature changes its colour and glow, not the space it claimed,
+ *  so the neighbours keep their places.
+ */
+function layoutFeatureLabel(item, occupied, force = false) {
+  const { feature, radius } = item;
+  const screen = item.anchor || item.screen;
+  const text = featureName(feature);
+  if (!text) return null;
+  const zoom = viewZoom();
+  const pointVisible = POINT_CLASSES.has(feature.class) && zoom >= 2;
+  const visible = force || item.partial || densityIsMax() || zoom >= 3
+    || feature.diameter_km >= 45 || pointVisible;
+  if (!visible) return null;
+  const fontPx = labelFontFor(feature);
+  ctx.save();
+  ctx.font = `${state.textBold ? '600 ' : ''}${fontPx}px "PingFang SC", system-ui, sans-serif`;
+  ctx.textBaseline = 'middle';
+  const width = ctx.measureText(text).width;
+  const height = fontPx * 1.35;
+  // 文字跟随轮廓: a rille or a ridge carries its name along the traced path.
+  // When the path is too short for the name the ordinary horizontal caption
+  // below still runs, so a cramped feature is never left unlabelled.
+  if (textFollowFeature(feature)) {
+    const along = layoutTextAlongPath(item, text, fontPx);
+    if (along) {
+      ctx.restore();
+      return along;
+    }
+  }
+  // A name sits just outside the marker, or outside the true-diameter ring
+  // when that ring is actually drawn.  Using the *apparent* radius when the
+  // ring is off pushed names of large maria a whole feature away from their
+  // point.
+  const ringDrawn = state.outlines
+    && (!!feature.outline || feature.class === 'basin')
+    && state.outlineStyle !== 'none';
+  // Point features put their name immediately to the right of the locator, so
+  // the first character is the one nearest the point.  The ring, when drawn, is
+  // context rather than a no-go zone, so it no longer pushes the name a full
+  // radius away.  A region's name still belongs across the formation, so that
+  // branch keeps its centred first choice.
+  const gap = Math.max(3, item.marker || 4);
+  const beside = [
+    { x: screen.x + gap + 6, y: screen.y, align: 'left' },
+    { x: screen.x + gap + 6, y: screen.y - height * 0.9, align: 'left' },
+    { x: screen.x + gap + 6, y: screen.y + height * 0.9, align: 'left' },
+    { x: screen.x - gap - 6, y: screen.y, align: 'right' },
+    { x: screen.x, y: screen.y - gap - height * 0.7, align: 'center' },
+    { x: screen.x, y: screen.y + gap + height * 0.7, align: 'center' },
+  ];
+  // A crater whose rim is actually drawn is a shape, not a point: its name
+  // belongs inside that shape, centred, not hung off its right edge.  Small
+  // craters that cannot hold the text keep the ordinary beside-the-marker
+  // placement -- otherwise the name would stick out of the rim it describes.
+  // The circle is only painted when its apparent diameter clears the
+  // two-pixel floor in drawFeatureOutline().  A smaller crater is just a
+  // marker; its name belongs to the right of that marker, not centred on a
+  // rim that was never drawn.
+  const centredCrater = feature.class === 'crater' && ringDrawn
+    && radius >= 1.2;
+  const attempts = REGION_LABEL_CLASSES.has(feature.class)
+    ? [
+      { x: screen.x, y: screen.y, align: 'center' },
+      { x: screen.x, y: screen.y - height * 0.9, align: 'center' },
+      { x: screen.x, y: screen.y + height * 0.9, align: 'center' },
+      { x: screen.x + gap + 6, y: screen.y, align: 'left' },
+    ]
+    : centredCrater
+      ? [
+        { x: screen.x, y: screen.y, align: 'center' },
+        { x: screen.x, y: screen.y - height * 0.75, align: 'center' },
+        { x: screen.x, y: screen.y + height * 0.75, align: 'center' },
+        { x: screen.x - width * 0.25, y: screen.y, align: 'center' },
+        { x: screen.x + width * 0.25, y: screen.y, align: 'center' },
+        ...beside,
+      ]
+      : beside;
+  for (const attempt of attempts) {
+    const left = attempt.align === 'left' ? attempt.x
+      : attempt.align === 'right' ? attempt.x - width : attempt.x - width / 2;
+    const box = { left: left - 2, top: attempt.y - height / 2,
+                  right: left + width + 2, bottom: attempt.y + height / 2 };
+    if (box.left < 2 || box.right > state.width - 2
+        || box.top < 2 || box.bottom > state.height - 2) continue;
+    if (!force && labelAvoidanceEnabled()) {
+      const collision = occupied.some((other) => !(box.right < other.left
+        || box.left > other.right || box.bottom < other.top || box.top > other.bottom));
+      if (collision) continue;
+    }
+    // A caption that is not on its marker gets a short leader, with a dark
+    // underlay so it survives against bright highland as well as shadow.
+    // Centred captions (the inside-the-rim case) have nothing to connect.
+    const nearX = Math.min(Math.max(screen.x, box.left), box.right);
+    const nearY = Math.min(Math.max(screen.y, box.top), box.bottom);
+    const dx = nearX - screen.x;
+    const dy = nearY - screen.y;
+    const reach = Math.hypot(dx, dy);
+    let startX = screen.x;
+    let startY = screen.y;
+    if (ringDrawn && reach > radius) {
+      startX += dx / reach * radius;
+      startY += dy / reach * radius;
+    }
+    const leaderLength = Math.hypot(nearX - startX, nearY - startY);
+    // A point marker's ordinary slot is just to its right; a line there is ink
+    // with no job, and the old rule drew one for every unoutlined feature.
+    // Only a caption the avoidance pass pushed clearly farther out earns a
+    // leader.  Outlined features keep the rim rule: outside the rim, re-attach.
+    const normalReach = gap + 6;
+    const needsLeader = ringDrawn
+      ? reach > radius + 2
+      : reach > normalReach + fontPx * 0.75;
+    const leader = leaderLength > 2.5 && needsLeader
+      ? { startX, startY, nearX, nearY } : null;
+    ctx.restore();
+    return {
+      kind: 'box',
+      feature,
+      text,
+      fontPx,
+      width,
+      height,
+      box,
+      x: attempt.x,
+      y: attempt.y,
+      align: attempt.align,
+      leader,
+    };
+  }
+  // Last resort: every preferred spot was outside the frame -- a feature at
+  // the edge with a name longer than the room beside it.  Clamp a centred
+  // caption into the frame instead of silently dropping the name; avoidance
+  // still applies when it is on, because this is a worse position, not a
+  // licence to overlap.
+  {
+    const left = Math.min(Math.max(2, screen.x - width / 2),
+      Math.max(2, state.width - width - 2));
+    const top = Math.min(Math.max(2, screen.y - gap - height),
+      Math.max(2, state.height - height - 2));
+    const box = { left, top, right: left + width, bottom: top + height };
+    const collision = labelAvoidanceEnabled() && occupied.some((other) =>
+      !(box.right < other.left || box.left > other.right
+        || box.bottom < other.top || box.top > other.bottom));
+    if (!collision) {
+      const nearX = Math.min(Math.max(screen.x, box.left), box.right);
+      const nearY = Math.min(Math.max(screen.y, box.top), box.bottom);
+      const dx = nearX - screen.x;
+      const dy = nearY - screen.y;
+      const leader = Math.hypot(dx, dy) > 2.5
+        ? { startX: screen.x, startY: screen.y, nearX, nearY } : null;
+      ctx.restore();
+      return {
+        kind: 'box',
+        feature,
+        text,
+        fontPx,
+        width,
+        height,
+        box,
+        x: left + width / 2,
+        y: top + height / 2,
+        align: 'center',
+        leader,
+      };
+    }
+  }
+  if (force) {
+    // The overlay list may have nowhere collision-free; clamp a centered
+    // caption into the frame anyway, because the whole point is all of them.
+    const left = Math.min(Math.max(2, screen.x - width / 2), state.width - width - 2);
+    const top = Math.min(Math.max(2, screen.y - height / 2), state.height - height - 2);
+    ctx.restore();
+    return {
+      kind: 'force',
+      feature,
+      text,
+      fontPx,
+      width,
+      height,
+      box: { left, top, right: left + width, bottom: top + height },
+      x: left,
+      y: top + height / 2,
+      align: 'left',
+      leader: null,
+    };
+  }
+  ctx.restore();
+  return null;
+}
+
+/** Paint one laid-out caption, with the current selection's highlight. */
+function paintFeatureLabel(placement) {
+  if (placement.kind === 'along') {
+    paintTextAlongPath(placement);
+    return;
+  }
+  const { feature, text, fontPx } = placement;
+  const highlight = featureHighlighted(feature) && placement.kind !== 'force';
+  const colour = labelTextColourFor(feature);
+  const bold = (state.textBold || highlight) ? '600 ' : '';
+  ctx.save();
+  ctx.font = `${bold}${fontPx}px "PingFang SC", system-ui, sans-serif`;
+  ctx.textBaseline = 'middle';
+  if (placement.leader) {
+    const { startX, startY, nearX, nearY } = placement.leader;
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(startX, startY);
+    ctx.lineTo(nearX, nearY);
+    ctx.strokeStyle = 'rgba(3, 5, 9, .78)';
+    ctx.lineWidth = Math.max(2.4, fontPx * 0.20);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(startX, startY);
+    ctx.lineTo(nearX, nearY);
+    ctx.strokeStyle = highlight ? '#ffffff' : colour;
+    ctx.lineWidth = Math.max(1, fontPx * 0.075);
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.textAlign = placement.align;
+  const strokeWidth = Number(state.textStrokeWidth) || 0;
+  if (strokeWidth > 0) {
+    ctx.lineWidth = Math.min(6, strokeWidth);
+    ctx.strokeStyle = state.textStroke || 'rgba(3, 5, 9, .92)';
+    ctx.strokeText(text, placement.x, placement.y);
+  }
+  ctx.fillStyle = highlight ? '#ffffff' : colour;
+  if (highlight) {
+    ctx.shadowColor = colour;
+    ctx.shadowBlur = 8;
+  }
+  ctx.fillText(text, placement.x, placement.y);
+  ctx.restore();
+}
+
+/** Lay out and paint one caption; returns the box the avoidance pass sees. */
+function placeFeatureLabel(item, occupied, force = false) {
+  const placement = layoutFeatureLabel(item, occupied, force);
+  if (!placement) return null;
+  paintFeatureLabel(placement);
+  return placement.box;
+}
+
+function featureAt(sx, sy) {
+  if (!screenToLonLat(sx,sy)) return null;
+  const classes = new Set(activeFeatureClasses());
+  if (!classes.size) return null;
+  let best = null;
+  let bestDistance = Infinity;
+  for (const feature of state.features) {
+    if (!classes.has(feature.class)) continue;
+    if (!densityPasses(feature)) continue;
+    const pixels = featurePixels(feature);
+    if (pixels.screen.visible === false) continue;
+    const distance = Math.hypot(pixels.screen.x - sx, pixels.screen.y - sy);
+    const grab = Math.max(8, Math.min(18, pixels.radius + 4));
+    if (distance <= grab && distance < bestDistance) {
+      best = feature;
+      bestDistance = distance;
+    }
+  }
+  if (best) return best;
+  for (let index = state.labelHits.length - 1; index >= 0; index -= 1) {
+    const hit = state.labelHits[index];
+    if (sx >= hit.left - 2 && sx <= hit.right + 2
+        && sy >= hit.top - 2 && sy <= hit.bottom + 2) {
+      return hit.feature;
+    }
+  }
+  return null;
+}
+
+/* ── selection and readouts ─────────────────────────────────────────────── */
+
+function formatCoord(lon, lat) {
+  const ew = lon < 0 ? 'W' : lon > 0 ? 'E' : '';
+  const ns = lat < 0 ? 'S' : lat > 0 ? 'N' : '';
+  // Latitude first: the readout in the map's corner is one pair, in that order.
+  return `${Math.abs(lat).toFixed(2)}°${ns}  ${Math.abs(lon).toFixed(2)}°${ew}`;
+}
+
+function formatKm(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return '—';
+  if (Math.abs(number) < 1) return `${(number * 1000).toFixed(0)} m`;
+  return `${number.toFixed(number < 10 ? 3 : 2)} km`;
+}
+
+/* ── 测量工具 ───────────────────────────────────────────────────────────────
+ *
+ * A line or a circle drawn on the map, with its ground length in kilometres
+ * beside it.  The shapes are kept in lon/lat and re-projected on every frame, so
+ * they survive a pan, a zoom and a change of projection; the distance is the
+ * great-circle arc, which is the only length that means the same thing on the
+ * globe and on the flat world.  There is no height profile here: the map has
+ * the ground, not a camera to hang a chart under.
+ */
+const measure = {
+  on: false,
+  shape: null,        // {kind:'line', a, b} | {kind:'circle', lon, lat, radiusKm, angle}
+  drag: null,
+};
+
+/** Radius distances are measured on. */
+const MEASURE_RADIUS_KM = 1737.4;
+/** Handles are screen-sized, like every control on this map. */
+const MEASURE_HANDLE_PX = 4.5;
+const MEASURE_GRAB_PX = 12;
+/** Points drawn along a line or round a rim. */
+const MEASURE_POINTS = 96;
+
+function measureAngle(a, b) {
+  const u = unitVector(a.lon, a.lat), v = unitVector(b.lon, b.lat);
+  const cross = cross3(u, v);
+  return Math.atan2(Math.hypot(cross[0], cross[1], cross[2]),
+    clamp(dot3(u, v), -1, 1));
+}
+
+function measureDistanceKm(a, b) {
+  return measureAngle(a, b) * MEASURE_RADIUS_KM;
+}
+
+/** The tangent frame a circle about one point is drawn in. */
+function measureBasis(lonDeg, latDeg) {
+  const pole = unitVector(lonDeg, latDeg);
+  const helper = Math.abs(pole[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+  const raw = cross3(pole, helper);
+  const norm = Math.hypot(raw[0], raw[1], raw[2]) || 1;
+  const east = raw.map((value) => value / norm);
+  return { pole, east, north: cross3(pole, east) };
+}
+
+function measureCirclePoint(lonDeg, latDeg, radiusKm, theta) {
+  const { pole, east, north } = measureBasis(lonDeg, latDeg);
+  const turn = Math.max(0, radiusKm) / MEASURE_RADIUS_KM;
+  const c = Math.cos(turn), s = Math.sin(turn);
+  const ct = Math.cos(theta), st = Math.sin(theta);
+  const v = [
+    c * pole[0] + s * (ct * east[0] + st * north[0]),
+    c * pole[1] + s * (ct * east[1] + st * north[1]),
+    c * pole[2] + s * (ct * east[2] + st * north[2]),
+  ];
+  return {
+    lon: Math.atan2(v[1], v[0]) * 180 / Math.PI,
+    lat: Math.asin(clamp(v[2], -1, 1)) * 180 / Math.PI,
+  };
+}
+
+function measureAzimuth(lonDeg, latDeg, point) {
+  const { pole, east, north } = measureBasis(lonDeg, latDeg);
+  const v = unitVector(point.lon, point.lat);
+  const along = dot3(v, pole);
+  const t = [v[0] - along * pole[0], v[1] - along * pole[1], v[2] - along * pole[2]];
+  const norm = Math.hypot(t[0], t[1], t[2]) || 1;
+  return Math.atan2(dot3(t, north) / norm, dot3(t, east) / norm);
+}
+
+/** A point *t* of the way along the ground line from a to b. */
+function measureLinePoint(a, b, t) {
+  const u = unitVector(a.lon, a.lat), v = unitVector(b.lon, b.lat);
+  const angle = measureAngle(a, b);
+  const wa = angle > 1e-9 ? Math.sin((1 - t) * angle) / Math.sin(angle) : 1 - t;
+  const wb = angle > 1e-9 ? Math.sin(t * angle) / Math.sin(angle) : t;
+  const x = [
+    wa * u[0] + wb * v[0], wa * u[1] + wb * v[1], wa * u[2] + wb * v[2],
+  ];
+  return {
+    lon: Math.atan2(x[1], x[0]) * 180 / Math.PI,
+    lat: Math.asin(clamp(x[2], -1, 1)) * 180 / Math.PI,
+  };
+}
+
+function measureText(shape) {
+  if (!shape) return '';
+  const km = shape.kind === 'line'
+    ? measureDistanceKm(shape.a, shape.b) : shape.radiusKm;
+  return measureTextKm(km);
+}
+
+function measureTextKm(km) {
+  if (!(km > 0)) return '—';
+  if (km >= 100) return `${Math.round(km)} km`;
+  if (km >= 10) return `${km.toFixed(1)} km`;
+  if (km >= 1) return `${km.toFixed(2)} km`;
+  return `${Math.round(km * 1000)} m`;
+}
+
+/** Unwrapped longitude for a flat map: one continuous shape, no seam jump. */
+function measureFlatLon(lon, previous) {
+  if (onDisc() || previous === undefined || previous === null) {
+    return lon;
+  }
+  let value = lon;
+  while (value - previous > 180) value -= 360;
+  while (value - previous < -180) value += 360;
+  return value;
+}
+
+/** Project a ground path for this view, broken where the sphere hides it. */
+function measurePath(points) {
+  const globe = onDisc();
+  const segments = [];
+  let current = [];
+  let previousLon = onDisc() ? null : state.centerLon;
+  const finish = () => { if (current.length >= 2) segments.push(current); current = []; };
+  for (const point of points) {
+    const lon = measureFlatLon(point.lon, previousLon);
+    const at = globe ? lonlatToScreen(lon, point.lat) : lonlatToScreenRaw(lon, point.lat);
+    if (at.visible === false) { finish(); previousLon = state.centerLon; continue; }
+
+    current.push(at);
+    previousLon = lon;
+  }
+  finish();
+  return segments;
+}
+
+/** The shape in screen pixels: its paths, handles and the caption anchor. */
+function measureScreen(shape) {
+  if (!shape) return null;
+  if (shape.kind === 'line') {
+    const points = [];
+    for (let index = 0; index <= MEASURE_POINTS; index += 1) {
+      points.push(measureLinePoint(shape.a, shape.b, index / MEASURE_POINTS));
+    }
+    const a = lonlatToScreen(shape.a.lon, shape.a.lat);
+    const b = lonlatToScreen(shape.b.lon, shape.b.lat);
+    const handles = [];
+    if (a.visible !== false) handles.push({ kind: 'a', at: a });
+    if (b.visible !== false) handles.push({ kind: 'b', at: b });
+    if (!handles.length) return null;
+    return {
+      kind: 'line', segments: measurePath(points), handles,
+      caption: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+      away: (() => {
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const length = Math.hypot(dx, dy);
+        return length > 1e-6 ? { x: -dy / length, y: dx / length } : { x: 0, y: -1 };
+      })(),
+    };
+  }
+  const rim = [];
+  for (let index = 0; index <= MEASURE_POINTS; index += 1) {
+    rim.push(measureCirclePoint(shape.lon, shape.lat, shape.radiusKm,
+      2 * Math.PI * index / MEASURE_POINTS));
+  }
+  const centre = lonlatToScreen(shape.lon, shape.lat);
+  if (centre.visible === false) return null;
+  const edge = measureCirclePoint(shape.lon, shape.lat, shape.radiusKm, shape.angle);
+  const handleAt = lonlatToScreen(edge.lon, edge.lat);
+  const handles = [{ kind: 'centre', at: centre }];
+  if (handleAt.visible !== false) handles.push({ kind: 'radius', at: handleAt });
+  const anchor = handleAt.visible !== false ? handleAt : centre;
+  const dx = anchor.x - centre.x, dy = anchor.y - centre.y;
+  const length = Math.hypot(dx, dy);
+  return {
+    kind: 'circle', segments: measurePath(rim), handles,
+    caption: anchor,
+    away: length > 1e-6 ? { x: dx / length, y: dy / length } : { x: 0, y: -1 },
+  };
+}
+
+function drawMapMeasure() {
+  if (!measure.on || !measure.shape) return;
+  const screen = measureScreen(measure.shape);
+  if (!screen) return;
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  const stroke = (width, colour) => {
+    ctx.lineWidth = width;
+    ctx.strokeStyle = colour;
+    ctx.stroke();
+  };
+  for (const segment of screen.segments) {
+    ctx.beginPath();
+    segment.forEach((point, index) => {
+      if (index) ctx.lineTo(point.x, point.y);
+      else ctx.moveTo(point.x, point.y);
+    });
+    stroke(4, 'rgba(8, 10, 14, .8)');
+    stroke(1.8, '#ffffff');
+  }
+  if (screen.kind === 'circle') {
+    const handles = screen.handles;
+    const centre = handles[0].at;
+    const edge = handles[1] && handles[1].at;
+    if (edge) {
+      ctx.beginPath();
+      ctx.moveTo(centre.x, centre.y);
+      ctx.lineTo(edge.x, edge.y);
+      stroke(1.1, 'rgba(255, 255, 255, .65)');
+    }
+  }
+  for (const handle of screen.handles) {
+    ctx.beginPath();
+    ctx.arc(handle.at.x, handle.at.y, MEASURE_HANDLE_PX, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = 'rgba(8, 10, 14, .9)';
+    ctx.stroke();
+  }
+  const text = measureText(measure.shape);
+  ctx.font = '12px "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const half = ctx.measureText(text).width / 2 + 4;
+  let x = screen.caption.x + screen.away.x * 14;
+  let y = screen.caption.y + screen.away.y * 14;
+  x = clamp(x, half, state.width - half);
+  y = clamp(y, 12, state.height - 12);
+  ctx.lineWidth = 3.6;
+  ctx.strokeStyle = 'rgba(8, 10, 14, .9)';
+  ctx.strokeText(text, x, y);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText(text, x, y);
+  ctx.restore();
+}
+
+/** Distance from a point to one screen-space segment. */
+function pointSegmentDistance(x, y, a, b) {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const length = dx * dx + dy * dy;
+  if (!(length > 1e-12)) return Math.hypot(x - a.x, y - a.y);
+  const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / length));
+  return Math.hypot(x - (a.x + dx * t), y - (a.y + dy * t));
+}
+
+function measureHitTest(x, y) {
+  if (!measure.on) return null;
+  const screen = measureScreen(measure.shape);
+  if (!screen) return null;
+  for (const handle of screen.handles) {
+    if (Math.hypot(x - handle.at.x, y - handle.at.y) <= MEASURE_GRAB_PX) {
+      return handle.kind;
+    }
+  }
+  // A drawn line can be grabbed anywhere along it, not only at its endpoints.
+  if (screen.kind === 'line') {
+    for (const segment of screen.segments) {
+      for (let index = 1; index < segment.length; index += 1) {
+        if (pointSegmentDistance(x, y, segment[index - 1], segment[index])
+            <= MEASURE_GRAB_PX) {
+          return 'move';
+        }
+      }
+    }
+  }
+  return null;
+}
+
+function setMapMeasure(on) {
+  measure.on = !!on;
+  if (!measure.on) {
+    measure.shape = null;
+    measure.drag = null;
+  }
+  stage.style.cursor = measure.on ? 'crosshair' : '';
+  const button = $('map-measure');
+  if (button) button.setAttribute('aria-pressed', String(measure.on));
+  render();
+}
+
+/** Pointer down in measure mode: a handle moves, anything else starts a shape. */
+function measureDown(event, point) {
+  if (!measure.on) return false;
+  const hit = measureHitTest(point.x, point.y);
+  if (hit) {
+    if (hit === 'move') {
+      const ground = screenToLonLat(point.x, point.y);
+      if (!ground || measure.shape.kind !== 'line') return false;
+      measure.drag = {
+        mode: 'move', ground,
+        start: {
+          a: { ...measure.shape.a },
+          b: { ...measure.shape.b },
+        },
+      };
+    } else {
+      measure.drag = { mode: hit };
+    }
+    return true;
+  }
+  const ground = screenToLonLat(point.x, point.y);
+  if (!ground) return false;
+  if (event.shiftKey) {
+    measure.shape = {
+      kind: 'circle', lon: ground.lon, lat: ground.lat, radiusKm: 0, angle: 0,
+    };
+    measure.drag = { mode: 'new-circle' };
+  } else {
+    measure.shape = {
+      kind: 'line', a: { lon: ground.lon, lat: ground.lat },
+      b: { lon: ground.lon, lat: ground.lat },
+    };
+    measure.drag = { mode: 'new-line' };
+  }
+  return true;
+}
+
+function measureMove(point) {
+  const drag = measure.drag;
+  const shape = measure.shape;
+  if (!drag || !shape) return false;
+  const ground = screenToLonLat(point.x, point.y);
+  if (!ground) return true;
+  if (drag.mode === 'new-line') {
+    shape.b = { lon: ground.lon, lat: ground.lat };
+  } else if (drag.mode === 'a') {
+    shape.a = { lon: ground.lon, lat: ground.lat };
+  } else if (drag.mode === 'b') {
+    shape.b = { lon: ground.lon, lat: ground.lat };
+  } else if (drag.mode === 'centre') {
+    shape.lon = ground.lon;
+    shape.lat = ground.lat;
+  } else if (drag.mode === 'radius' || drag.mode === 'new-circle') {
+    shape.radiusKm = measureDistanceKm(
+      { lon: shape.lon, lat: shape.lat }, ground);
+    shape.angle = measureAzimuth(shape.lon, shape.lat, ground);
+  } else if (drag.mode === 'move') {
+    // Move the whole line by the ground offset under the pointer.  Applying
+    // the offset to both endpoints keeps its length and bearing.
+    const dLon = wrapLon(ground.lon - drag.ground.lon);
+    const dLat = ground.lat - drag.ground.lat;
+    shape.a = {
+      lon: wrapLon(drag.start.a.lon + dLon),
+      lat: clamp(drag.start.a.lat + dLat, -89.9, 89.9),
+    };
+    shape.b = {
+      lon: wrapLon(drag.start.b.lon + dLon),
+      lat: clamp(drag.start.b.lat + dLat, -89.9, 89.9),
+    };
+  }
+  return true;
+}
+
+function measureUp() {
+  if (!measure.drag) return false;
+  const drag = measure.drag;
+  measure.drag = null;
+  const shape = measure.shape;
+  if (shape) {
+    // Only a click with no drag at all is discarded: a 0.1 km feature is a
+    // perfectly good measurement, and the old 0.5 km floor was deleting it.
+    const tiny = shape.kind === 'line'
+      ? measureDistanceKm(shape.a, shape.b) < 0.001
+      : !(shape.radiusKm > 0.001);
+    const fresh = drag.mode === 'new-line' || drag.mode === 'new-circle';
+    if (tiny && fresh) measure.shape = null;
+  }
+  if (measure.shape) {
+    setStatus(`测量：${measureText(measure.shape)}`);
+  }
+  return true;
+}
+
+/** Is this a linear feature whose name is following its outline? */
+function textFollowFeature(feature) {
+  return !!(state.textFollow && feature && feature.outline
+    && TEXT_FOLLOW_CLASSES.has(feature.class)
+    && (feature.outline.kind === 'line' || feature.outline.kind === 'centerline'));
+}
+
+/** The selected linear label under the pointer, if any. */
+function selectedTextHit(x, y) {
+  const feature = state.selected;
+  if (!feature || !textFollowFeature(feature)) return null;
+  for (let index = state.labelHits.length - 1; index >= 0; index -= 1) {
+    const hit = state.labelHits[index];
+    if (hit.feature !== feature) continue;
+    if (x >= hit.left - 3 && x <= hit.right + 3
+        && y >= hit.top - 3 && y <= hit.bottom + 3) {
+      return feature;
+    }
+  }
+  return null;
+}
+
+function beginTextDrag(event, feature) {
+  const key = textTrackKey(feature);
+  const track = state.textTracks[key];
+  if (!track) return false;
+  state.textDrag = {
+    key,
+    lastX: event.clientX,
+    lastY: event.clientY,
+    start: track.start,
+    base: track.base,
+    range: track.range,
+    loop: track.loop,
+    tangent: track.tangent,
+  };
+  stage.setPointerCapture(event.pointerId);
+  stage.style.cursor = 'grabbing';
+  setStatus('拖动沿轮廓移动名称');
+  return true;
+}
+
+/** Move the selected caption by the pointer's component along its own trace. */
+function textDragMove(event) {
+  const drag = state.textDrag;
+  if (!drag) return;
+  const dx = event.clientX - drag.lastX;
+  const dy = event.clientY - drag.lastY;
+  drag.lastX = event.clientX;
+  drag.lastY = event.clientY;
+  const track = state.textTracks[drag.key];
+  const tangent = track && Number.isFinite(track.tangent)
+    ? track.tangent : drag.tangent;
+  const along = dx * Math.cos(tangent) + dy * Math.sin(tangent);
+  const range = Math.max(1, drag.range);
+  let start = drag.start + along;
+  if (drag.loop) start = ((start % range) + range) % range;
+  else start = clamp(start, 0, range);
+  drag.start = start;
+  state.labelShift[drag.key] = (start - drag.base) / range;
+  renderSoon();
+}
+
+function selectFeature(feature) {
+  state.selectedMark = null;
+  state.selected = feature;
+  const panel = $('selection-info');
+  if (!feature) {
+    panel.className = 'selection-info empty';
+    panel.textContent = '未选中地貌';
+  } else {
+    panel.className = 'selection-info';
+    panel.innerHTML = '';
+    const title = document.createElement('h3');
+    title.textContent = featureName(feature);
+    const cls = document.createElement('div');
+    cls.className = 'class';
+    const layer = (state.layers && state.layers.layers || [])
+      .find((item) => item.id === feature.class);
+    cls.textContent = layer ? layerLabel(layer) : feature.class;
+    const facts = document.createElement('dl');
+    const nameFacts = feature.class === 'lunar100'
+      ? [['英文', feature.name_en || '—']]
+      : [['中文', feature.name_zh || '—'], ['英文', feature.name_en || '—']];
+    for (const [key, value] of [
+      ...nameFacts,
+      ['坐标', formatCoord(feature.lon, feature.lat)],
+      ['直径', formatKm(feature.diameter_km)],
+      ['类型', feature.kind || '—'],
+      ['Lunar 100', feature.lunar100 ? String(feature.lunar100) : '—'],
+    ]) {
+      const dt = document.createElement('dt');
+      dt.textContent = key;
+      const dd = document.createElement('dd');
+      dd.textContent = value;
+      facts.appendChild(dt);
+      facts.appendChild(dd);
+    }
+    panel.appendChild(title);
+    panel.appendChild(cls);
+    panel.appendChild(facts);
+    if (feature.note) {
+      const note = document.createElement('p');
+      note.textContent = feature.note;
+      panel.appendChild(note);
+    }
+    const meta = feature.meta || {};
+    const remote = !!feature.feature_id;
+    const metaRows = [
+      ['Approval Status', meta['Approval Status']],
+      ['Approval Date', meta['Approval Date']],
+      ['Continent', meta['Continent']],
+      ['Ethnicity', meta['Ethnicity']],
+      ['Origin', meta['Origin']],
+      ['Reference', meta['Reference']],
+      ['Updated', meta['Updated']],
+      ['Satellite Feature(s)', meta['Satellite Features']],
+    ].filter(([label, value]) => String(value || '').trim()
+      || (remote && ['Reference', 'Updated', 'Satellite Feature(s)'].includes(label)));
+    if (metaRows.length) {
+      const heading = document.createElement('h2');
+      heading.textContent = 'Status and Origin';
+      heading.title = '展开或收起命名与来源';
+      const caret = document.createElement('button');
+      caret.className = 'ghost caret';
+      caret.setAttribute('aria-expanded', 'false');
+      caret.setAttribute('aria-label', '命名与来源');
+      heading.appendChild(caret);
+      const metaFacts = document.createElement('dl');
+      metaFacts.className = 'facts';
+      metaFacts.hidden = true;
+      heading.addEventListener('click', () => {
+        const open = metaFacts.hidden;
+        metaFacts.hidden = !open;
+        caret.setAttribute('aria-expanded', String(open));
+      });
+
+      for (const [label, value] of metaRows) {
+        const dt = document.createElement('dt');
+        dt.textContent = label;
+        const dd = document.createElement('dd');
+        dd.textContent = String(value || '—').trim();
+
+        metaFacts.appendChild(dt);
+        metaFacts.appendChild(dd);
+      }
+      panel.appendChild(heading);
+      panel.appendChild(metaFacts);
+      if (remote) {
+        const source = document.createElement('a');
+        source.textContent = 'IAU · ' + feature.feature_id;
+        source.href = 'https://planetarynames.wr.usgs.gov/Feature/' + encodeURIComponent(feature.feature_id);
+        source.target = '_blank';
+        source.rel = 'noopener noreferrer';
+        metaFacts.appendChild(source);
+      }
+    }
+  }
+  // The clicked feature's name is highlighted in the same boxes the last pass
+  // reserved: a selection must not re-run avoidance and move every neighbour.
+  selectionOnlyLayout = true;
+  render();
+}
+
+function focusFeature(feature) {
+  if (onDisc() && Math.abs(wrapLon(feature.lon))<=90) {
+    state.disc={...discPoint(feature.lon,feature.lat),k:Math.max(4,state.disc.k)};
+    updatePositionReadout(feature.lon,feature.lat);
+    clampCenter();
+    labelPlacements=null;
+    selectFeature(feature);
+    scheduleFeatures();
+    return;
+  }
+  if (onDisc() && !atlasAvailable) {
+    setStatus('月背地貌需要全月图');
+    return;
+  }
+  if (onDisc() || (mercator() && Math.abs(feature.lat)>85)) changeMap('equirect');
+  state.zoom = Math.max(4, state.zoom);
+  state.scale = 1.2;
+  state.centerLon = feature.lon;
+  state.centerLat = feature.lat;
+  updatePositionReadout(feature.lon,feature.lat);
+  clampCenter();
+  selectFeature(feature);
+  render();
+  scheduleFeatures();
+  scheduleViewSave();
+}
+
+function updateFeatureCount() {
+  const el = $('feature-count');
+  if (el) {
+    el.textContent = state.featureTotal
+      ? `${state.labelHits.length} 个名称 · ${state.featureTotal} 个候选地貌`
+      : '无标注';
+  }
+}
+
+function updateLoading() {
+  const el = $('map-loading');
+  if (el) {
+    el.hidden = state.loading <= 0;
+    el.textContent = `加载中… ${state.loading}`;
+  }
+  if ([...wantedTiles].some(t => t.failed)) setStatus(onDisc() ? 'LROC 文件读取失败，请重新选择原图' : '底图读取失败，请确认浏览器支持 AVIF 并刷新');
+  else if (state.loading <= 0) setStatus('就绪');
+  else setStatus(`正在加载 ${state.loading} 块瓦片`);
+}
+
+function setStatus(text) {
+  const el = $('status');
+  if (el) el.textContent = text;
+}
+
+function updatePositionReadout(lon, lat, screen) {
+  const coords = $('map-coords');
+  if (coords) coords.textContent = formatCoord(lon, lat);
+  $('fact-lon').textContent = `${lon.toFixed(3)}°`;
+  $('fact-lat').textContent = `${lat.toFixed(3)}°`;
+  if (screen) state.pointer = { lon, lat, screen };
+}
+
+function layoutMapScale(node, box, minW, minH, defaultY) {
+  const usableW = Math.max(1, state.width - 8);
+  const usableH = Math.max(1, state.height - 8);
+  box.w = clamp(box.w, Math.min(minW, usableW), usableW);
+  box.h = clamp(box.h, Math.min(minH, usableH), usableH);
+  box.left = clamp(box.x ?? 12, 4, Math.max(4, state.width - box.w - 4));
+  box.top = clamp(box.y ?? defaultY, 4, Math.max(4, state.height - box.h - 4));
+  Object.assign(node.style, { left: `${box.left}px`, top: `${box.top}px`,
+    width: `${box.w}px`, height: `${box.h}px` });
+}
+
+function bindMapScaleWidget(id, gripId, box, draw, twoAxes) {
+  const widget = $(id), grip = $(gripId);
+  let drag = null;
+  widget.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || (event.target !== grip && event.target?.closest?.('button'))) return;
+    drag = { pointer: event.pointerId, x: event.clientX, y: event.clientY,
+      left: box.left, top: box.top, w: box.w, h: box.h, resize: event.target === grip };
+    widget.setPointerCapture(event.pointerId);
+    event.stopPropagation();
+    event.preventDefault();
+  });
+  widget.addEventListener('pointermove', event => {
+    if (drag?.pointer !== event.pointerId) return;
+    const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+    if (drag.resize) {
+      box.x = drag.left;
+      box.y = drag.top;
+      box.w = Math.min(state.width - drag.left - 4, drag.w + dx);
+      if (twoAxes) box.h = Math.min(state.height - drag.top - 4, drag.h + dy);
+    } else {
+      box.x = clamp(drag.left + dx, 4, Math.max(4, state.width - box.w - 4));
+      box.y = clamp(drag.top + dy, 4, Math.max(4, state.height - box.h - 4));
+    }
+    draw();
+    event.stopPropagation();
+  });
+  const end = event => {
+    if (drag?.pointer !== event.pointerId) return;
+    drag = null;
+    event.stopPropagation();
+  };
+  widget.addEventListener('pointerup', end);
+  widget.addEventListener('pointercancel', end);
+  widget.addEventListener('lostpointercapture', end);
+}
+
+function setScaleBarVisible(visible) {
+  state.scaleBar.visible = visible;
+  $('scale-bar').hidden = !visible;
+  $('scale-close').hidden = true;
+  $('map-scale-toggle').setAttribute('aria-pressed', String(visible));
+  if (visible) drawScaleBar();
+}
+
+function drawScaleBar() {
+  const box = state.scaleBar;
+  if (!box.visible) return;
+  layoutMapScale($('scale-bar'), box, 72, 28, state.height - 42);
+  const x = box.left + box.w / 2, y = box.top + box.h / 2;
+  const sample = (cx, cy) => {
+    const a = screenToLonLat(cx - .5, cy), b = screenToLonLat(cx + .5, cy);
+    const distance = a && b ? measureDistanceKm(a, b) : 0;
+    return distance > 1e-10 ? distance : 0;
+  };
+  const kmPerPixel = sample(x, y) || sample(state.width / 2, state.height / 2);
+  if (!(kmPerPixel > 0)) return;
+  const roughStep = Math.max(.001, 14 * kmPerPixel);
+  const power = 10 ** Math.floor(Math.log10(roughStep));
+  const step = (roughStep >= 5 * power ? 5 : roughStep >= 2 * power ? 2 : 1) * power;
+  const km = Math.max(step, Math.floor(Math.max(1, box.w - 22) * kmPerPixel / step) * step);
+  if (km >= 1) {
+    const digits = km >= 100 ? 0 : km >= 10 ? 1 : 2;
+    $('scale-label').textContent = `${km.toFixed(digits)} km`;
+  } else {
+    $('scale-label').textContent = `${Math.round(km * 1000)} m`;
+  }
+  $('scale-rule').style.width = `${Math.min(box.w - 20, km / kmPerPixel)}px`;
+}
+
+/* ── layers and data ────────────────────────────────────────────────────── */
+
+function layerColour(layer) {
+  if (layer.id === 'base') return '#d9c9a3';
+  if (layer.id === 'graticule') return '#7aa2f7';
+  return LAYER_COLORS[layer.id] || '#b9bec9';
+}
+
+function buildLayerList(payload) {
+  state.layers = payload;
+  state.active.clear();
+  state.emphasis.clear();
+  buildClassChips(payload);
+  updateLayerHint();
+  render();
+  refreshFeatures();
+}
+
+/** One class's public state: hidden, shown, or emphasized. */
+function classState(key) {
+  if (state.emphasis.has(key)) return 'emphasis';
+  return state.active.has(key) ? 'on' : 'off';
+}
+
+/** Paint one chip from the state sets. */
+function paintClassChip(chip, key) {
+  const mode = classState(key);
+  chip.dataset.on = String(mode !== 'off');
+  chip.dataset.state = mode;
+  chip.setAttribute('aria-pressed', String(mode !== 'off'));
+  chip.setAttribute('aria-label', chip.title + (mode === 'emphasis' ? '，强调' : ''));
+  const input = chip.querySelector('input');
+  if (input) input.checked = mode !== 'off';
+}
+
+/** 关 → 开 → 强调 → 关.  Emphasis means "show this class above everything,
+ *  and highlight every feature in it"; the features themselves are still
+ *  collision-checked, so emphasizing a class does not turn the map into a
+ *  pile of overlapping names. */
+function cycleClassState(key) {
+  const mode = classState(key);
+  if (mode === 'off') {
+    state.active.add(key);
+    state.emphasis.delete(key);
+  } else if (mode === 'on') {
+    state.active.add(key);
+    state.emphasis.add(key);
+  } else {
+    state.active.delete(key);
+    state.emphasis.delete(key);
+  }
+}
+
+/** The class switches in the annotation panel. */
+function buildClassChips(payload) {
+  const host = $('label-classes');
+  if (!host) return;
+  host.innerHTML = '';
+  for (const layer of payload.layers || []) {
+    if (layer.type !== 'features') continue;
+    if (!(layer.id in state.density)) {
+      state.density[layer.id] = Number($('label-density')?.value ?? 1);
+    }
+    const chip = document.createElement('label');
+    chip.className = 'cls-chip';
+    chip.tabIndex = 0;
+    chip.setAttribute('role', 'button');
+    chip.title = `${layerLabel(layer)}${layer.count !== undefined
+      ? ` · ${layer.count} 个` : ''}`;
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.checked = Boolean(layer.default);
+    input.dataset.layer = layer.id;
+    if (input.checked) state.active.add(layer.id);
+    const swatch = document.createElement('i');
+    swatch.style.background = layerColour(layer);
+    const text = document.createElement('span');
+    text.textContent = layerLabel(layer);
+    chip.appendChild(input);
+    chip.appendChild(swatch);
+    chip.appendChild(text);
+    if (layer.count !== undefined) {
+      const count = document.createElement('small');
+      count.textContent = layer.count.toLocaleString();
+      chip.appendChild(count);
+    }
+    paintClassChip(chip, layer.id);
+    // Three states, one click apart: 关 → 开 → 强调 → 关.  The checkbox is
+    // kept for settings/reset code and assistive technology; the visible
+    // click is the state machine, and preventDefault stops the label from
+    // toggling the hidden box to a second truth.
+    input.addEventListener('change', () => {
+      if (input.checked) state.active.add(layer.id);
+      else {
+        state.active.delete(layer.id);
+        state.emphasis.delete(layer.id);
+      }
+      paintClassChip(chip, layer.id);
+      updateLayerHint();
+      scheduleFeatures();
+      render();
+    });
+    const advance = (event) => {
+      if (event.target === input) return;
+      event.preventDefault();
+      cycleClassState(layer.id);
+      paintClassChip(chip, layer.id);
+      updateLayerHint();
+      scheduleFeatures();
+      render();
+    };
+    chip.addEventListener('click', advance);
+    chip.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') advance(event);
+    });
+    host.appendChild(chip);
+  }
+  updateLayerHint();
+}
+
+function updateLayerHint() {
+  const layers = (state.layers?.layers || []).filter(layer => layer.type === 'features');
+  const count = layers.filter(layer => state.active.has(layer.id)).length;
+  $('class-count').textContent = `已选 ${count} / ${layers.length}`;
+}
+
+function refreshLayerLanguage() {
+  // New names need a new layout, even though the selection itself is unchanged.
+  labelPlacements = null;
+  for (const input of document.querySelectorAll('#label-classes input[data-layer]')) {
+    const layer = (state.layers && state.layers.layers || [])
+      .find((item) => item.id === input.dataset.layer);
+    if (!layer) continue;
+    const chip = input.closest('.cls-chip');
+    if (!chip) continue;
+    const text = chip.querySelector('span');
+    if (text) text.textContent = layerLabel(layer);
+    chip.title = `${layerLabel(layer)}${layer.count !== undefined
+      ? ` · ${layer.count} 个` : ''}`;
+    paintClassChip(chip, layer.id);
+  }
+  if (state.selected) selectFeature(state.selected);
+  else render();
+}
+
+function setAllLayers(on) {
+  state.emphasis.clear();
+  for (const input of document.querySelectorAll('#label-classes input[data-layer]')) {
+    input.checked = on;
+    if (on) state.active.add(input.dataset.layer);
+    else state.active.delete(input.dataset.layer);
+    const chip = input.closest('.cls-chip');
+    if (chip) paintClassChip(chip, input.dataset.layer);
+  }
+  updateLayerHint();
+  scheduleFeatures();
+  render();
+}
+
+async function loadLayers() {
+  const response = await fetch('/api/map/layers');
+  if (!response.ok) throw new Error(await response.text());
+  buildLayerList(await response.json());
+}
+
+async function loadHealth() {
+  const response = await fetch('/api/map/health');
+  if (!response.ok) throw new Error(await response.text());
+  state.health = await response.json();
+  const health = state.health;
+  if ($('map-version') && health.version) {
+    $('map-version').textContent = String(health.version);
+  }
+  $('fact-features').textContent = health.feature_count.toLocaleString();
+  $('source-label').textContent = 'SLDEM2015 + LOLA · DE440s';
+}
+
+/* ── search ─────────────────────────────────────────────────────────────── */
+
+let searchTimer = null;
+let searchRevision = 0;
+
+function dismissSearch() {
+  clearTimeout(searchTimer);
+  searchRevision++;
+  $('search-results').hidden = true;
+}
+
+function renderSearchResults(results) {
+  const box = $('search-results');
+  box.innerHTML = '';
+  if (!results.length) {
+    box.hidden = true;
+    return;
+  }
+  for (const row of results) {
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.className = 'search-result';
+    const left = document.createElement('b');
+    left.textContent = searchName(row);
+    const right = document.createElement('small');
+    const rowLayer = (state.layers && state.layers.layers || [])
+      .find((item) => item.id === row.class);
+    right.textContent = `${rowLayer ? layerLabel(rowLayer) : row.class} · `
+      + formatCoord(row.lon, row.lat);
+    item.appendChild(left);
+    item.appendChild(right);
+    const choose = () => {
+      dismissSearch();
+      $('search-input').value = searchName(row);
+      $('search-input').focus({preventScroll: true});
+      focusFeature(row);
+    };
+    item.addEventListener('click', choose);
+    item.addEventListener('keydown', (event) => {
+      if (!['ArrowDown', 'ArrowUp', 'Escape'].includes(event.key)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.key === 'Escape') dismissSearch();
+      const next = event.key === 'ArrowDown' ? item.nextElementSibling :
+        event.key === 'ArrowUp' ? item.previousElementSibling : null;
+      (next || $('search-input')).focus();
+    });
+    box.appendChild(item);
+  }
+  box.hidden = false;
+}
+
+async function runSearch(event) {
+  if (event) event.preventDefault();
+  dismissSearch();
+  const revision = searchRevision;
+  // A chosen result is written as "中文（English）"; searching again should use
+  // the Chinese half rather than the display form.
+  const raw = $('search-input').value.trim();
+  const text = raw.replace(/（[^）]*）$/, '').trim() || raw;
+  if (!text) return;
+  try {
+    const response = await fetch('/api/map/search?q=' + encodeURIComponent(text));
+    if (!response.ok) throw new Error(await response.text());
+    const payload = await response.json();
+    if (revision !== searchRevision) return;
+    renderSearchResults(payload.results || []);
+    if (!(payload.results || []).length) setStatus('没有匹配的地名');
+  } catch (error) {
+    if (revision === searchRevision) setStatus('搜索失败：' + String(error.message || error));
+  }
+}
+
+/* ── manual anchors ────────────────────────────────────────────────────────
+ *
+ * Shift-click drops a numbered anchor.  In measurement mode the tool owns
+ * Shift-drag, so the manual anchor steps aside.  The
+ * caption is the reader's: double-click renames it, dragging moves it.  The
+ * anchors are stored by lon/lat, so they stay on the ground through pans and
+ * projection changes.
+ */
+const MANUAL_COLOUR = '#ff5a52';
+const MANUAL_LIMIT = 10;
+
+function drawManualMarks() {
+  state.manualLayout = [];
+  if (!state.labels || !state.manualMarks.length) return;
+  const autoSize = labelFontPx();
+  ctx.save();
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  for (const mark of state.manualMarks) {
+    if (!Number.isFinite(mark.lon) || !Number.isFinite(mark.lat)) continue;
+    const point = lonlatToScreen(mark.lon, mark.lat);
+    if (point.visible === false) continue;
+    if (!insideScreen(point, 40)) continue;
+    const fontPx = mark.size || autoSize;
+    ctx.font = `${mark.bold ? 'bold ' : ''}${fontPx}px ${mark.face || 'system-ui'}, sans-serif`;
+    const radius = Math.max(2.2, fontPx * 0.15);
+    const width = Math.max(fontPx * 1.4, ctx.measureText(mark.text).width) + 7;
+    const height = fontPx * 1.35;
+    let labelX = point.x + radius + 5;
+    if (labelX + width > state.width - 2) {
+      labelX = point.x - radius - 5 - width;
+    }
+    labelX = Math.max(2, Math.min(state.width - width - 2, labelX));
+    let labelY = point.y - height / 2;
+    labelY = Math.max(2, Math.min(state.height - height - 2, labelY));
+    ctx.beginPath();
+    ctx.arc(point.x, point.y, radius, 0, Math.PI * 2);
+    ctx.fillStyle = mark.color || MANUAL_COLOUR;
+    ctx.fill();
+    if (mark === state.selectedMark && !state.fullscreen) {
+      ctx.strokeStyle = '#ffda85';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(point.x, point.y, radius + 3, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(point.x, point.y, radius, 0, Math.PI * 2);
+    }
+    const markerStroke = Number(state.markerStrokeWidth) || 0;
+    if (markerStroke >= 0.6) {
+      ctx.lineWidth = markerStroke;
+      ctx.strokeStyle = state.markerStroke || '#030509';
+      ctx.stroke();
+    }
+    ctx.lineWidth = Math.max(1.4, fontPx * 0.22);
+    ctx.strokeStyle = 'rgba(12, 14, 20, .9)';
+    ctx.strokeText(mark.text, labelX + 3, labelY + height / 2);
+    ctx.fillStyle = mark.color || MANUAL_COLOUR;
+    ctx.fillText(mark.text, labelX + 3, labelY + height / 2);
+    state.manualLayout.push({
+      mark, x: point.x, y: point.y, radius,
+      left: labelX, top: labelY, right: labelX + width, bottom: labelY + height,
+    });
+  }
+  ctx.restore();
+}
+
+function manualAt(sx, sy) {
+  for (let index = state.manualLayout.length - 1; index >= 0; index -= 1) {
+    const item = state.manualLayout[index];
+    if (Math.hypot(sx - item.x, sy - item.y) <= item.radius + 5) return item;
+    if (sx >= item.left - 2 && sx <= item.right + 2
+        && sy >= item.top - 2 && sy <= item.bottom + 2) return item;
+  }
+  return null;
+}
+
+function addManualMarkAt(geo) {
+  if (!state.labels) {
+    setStatus('先打开月面地貌标注，再添加手动标记', 'error');
+    return null;
+  }
+  if (!geo) {
+    setStatus('这里不在月面上，取不到经纬度', 'error');
+    return null;
+  }
+  if (state.manualMarks.length >= MANUAL_LIMIT) {
+    setStatus(`手动标记最多 ${MANUAL_LIMIT} 个`, 'error');
+    return null;
+  }
+  const used = new Set(state.manualMarks.map((mark) => mark.number));
+  let number = 1;
+  while (used.has(number)) number += 1;
+  state.manualSeq += 1;
+  const mark = {
+    id: state.manualSeq, number, lon: geo.lon, lat: geo.lat,
+    text: `标记点${number}`,
+  };
+  state.manualMarks.push(mark);
+  updateManualCount();
+  selectManualMark(mark);
+  setStatus(`已添加手动标记：${formatCoord(mark.lon, mark.lat)}`);
+  return mark;
+}
+
+function updateManualCount() {
+  const button = $('manual-clear');
+  const count = state.manualMarks.length;
+  button.disabled = !count;
+  button.title = `清空手动标记（${count}/${MANUAL_LIMIT}） · Shift + 点击添加，拖动移动，双击编辑`;
+}
+
+function clearManualMarks() {
+  if (!state.manualMarks.length) {
+    setStatus('还没有手动标记');
+    return;
+  }
+  const count = state.manualMarks.length;
+  if (state.selectedMark) selectFeature(null);
+  state.manualMarks = [];
+  state.manualSeq = 0;
+  updateManualCount();
+  render();
+  setStatus(`已清空 ${count} 个手动标记`);
+}
+
+function selectManualMark(mark) {
+  state.selected = null;
+  setMapDisclosure($('map-window-info-fold'), true);
+  state.selectedMark = mark;
+  const panel = $('selection-info');
+  panel.className = 'selection-info';
+  panel.innerHTML = '';
+  const name = document.createElement('h3');
+  name.textContent = mark.text;
+  panel.appendChild(name);
+  const facts = document.createElement('dl');
+  for (const [label, value] of [
+    ['类型', '手动标记'], ['坐标', formatCoord(mark.lon, mark.lat)],
+    ['字体', ({serif: '衬线', monospace: '等宽'})[mark.face] || '无衬线'],
+    ['字号', (mark.size ? mark.size + ' px' : '自动') + (mark.bold ? ' · 粗体' : '')],
+    ['颜色', mark.color || MANUAL_COLOUR],
+  ]) {
+    const dt = document.createElement('dt'), dd = document.createElement('dd');
+    dt.textContent = label;
+    dd.textContent = value;
+    facts.appendChild(dt);
+    facts.appendChild(dd);
+  }
+  panel.appendChild(facts);
+  const edit = document.createElement('button');
+  edit.type = 'button';
+  edit.textContent = '编辑标记';
+  edit.addEventListener('click', () => editManualMark(mark));
+  panel.appendChild(edit);
+  render();
+}
+
+function editManualMark(mark) {
+  selectManualMark(mark);
+  $('mark-text').value = mark.text;
+  $('mark-face').value = mark.face || 'sans-serif';
+  $('mark-size').value = mark.size || '';
+  $('mark-color').value = mark.color || MANUAL_COLOUR;
+  $('mark-bold').checked = !!mark.bold;
+  $('mark-editor').showModal();
+  $('mark-text').select();
+}
+
+function wireMarkEditor() {
+  $('mark-cancel').addEventListener('click', () => $('mark-editor').close());
+  $('mark-form').addEventListener('submit', event => {
+    event.preventDefault();
+    const mark = state.selectedMark;
+    const text = $('mark-text').value.trim();
+    if (!text || !mark) {
+      $('mark-text').select();
+      return;
+    }
+    Object.assign(mark, {
+      text, size: Number($('mark-size').value), face: $('mark-face').value,
+      color: $('mark-color').value, bold: $('mark-bold').checked,
+    });
+    $('mark-editor').close();
+    selectManualMark(mark);
+  });
+}
+
+/* ── interaction ────────────────────────────────────────────────────────── */
+
+function stagePoint(event) {
+  const rect = stage.getBoundingClientRect();
+  return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+}
+
+let interactionTimer = null;
+
+/** A drag or a wheel burst: paint the moving base at reduced resolution. */
+function beginInteraction() {
+  state.interacting = true;
+  if (interactionTimer) {
+    clearTimeout(interactionTimer);
+    interactionTimer = null;
+  }
+}
+
+/** After the last wheel event, sharpen once the camera has settled. */
+function endInteractionSoon(delay) {
+  if (interactionTimer) clearTimeout(interactionTimer);
+  interactionTimer = setTimeout(() => {
+    interactionTimer = null;
+    if (state.drag || state.manualDrag) return;
+    state.interacting = false;
+    render();
+  }, delay === undefined ? 180 : delay);
+}
+
+function endInteraction() {
+  if (interactionTimer) {
+    clearTimeout(interactionTimer);
+    interactionTimer = null;
+  }
+  state.interacting = false;
+}
+
+/** Start a pan drag on the map.  Shared by the left button and by the middle
+ *  button, which pans even while the measuring tool owns the left one. */
+function beginStagePan(event, point) {
+  beginInteraction();
+  const dragGeo = screenToLonLat(point.x, point.y);
+  state.drag = {
+    x: event.clientX, y: event.clientY,
+    lon: state.centerLon, lat: state.centerLat, disc:{...state.disc},
+    geo: dragGeo,
+  };
+  stage.classList.add('dragging');
+  stage.style.cursor = 'grabbing';
+  stage.setPointerCapture(event.pointerId);
+  event.preventDefault();
+}
+
+stage.addEventListener('pointerdown', (event) => {
+  if (!event.target?.closest?.('#scale-bar')) $('scale-close').hidden = true;
+  if (event.target && event.target.closest
+      && event.target.closest('button')) return;
+  const point = stagePoint(event);
+  // The middle button pans even while 测量 is armed: a reader who is measuring
+  // can still move the map without putting the tool away.
+  if (event.button === 1) {
+    beginStagePan(event, point);
+    return;
+  }
+  if (event.button !== 0) return;
+  if (state.fullscreen) {
+    beginStagePan(event, point);
+    return;
+  }
+  // 测量工具 owns the left button while it is armed: a drag draws, a press on
+  // the line or a handle moves it, and Shift-drag draws a circle.
+  if (measure.on && measureDown(event, point)) {
+    stage.setPointerCapture(event.pointerId);
+    stage.classList.add('measuring');
+    event.preventDefault();
+    return;
+  }
+  const textHit = selectedTextHit(point.x, point.y);
+  if (textHit && beginTextDrag(event, textHit)) {
+    event.preventDefault();
+    return;
+  }
+  if (event.shiftKey) {
+    addManualMarkAt(screenToLonLat(point.x, point.y));
+    event.preventDefault();
+    return;
+  }
+  const manual = manualAt(point.x, point.y);
+  if (manual) {
+    beginInteraction();
+    selectManualMark(manual.mark);
+    state.manualDrag = { id: manual.mark.id, x: point.x, y: point.y };
+    stage.setPointerCapture(event.pointerId);
+    setStatus(`${manual.mark.text}：${formatCoord(manual.mark.lon, manual.mark.lat)}`);
+    event.preventDefault();
+    return;
+  }
+  const hit = featureAt(point.x, point.y);
+  if (hit) {
+    selectFeature(hit);
+    event.preventDefault();
+    return;
+  }
+  beginStagePan(event, point);
+});
+
+stage.addEventListener('pointermove', (event) => {
+  const point = stagePoint(event);
+  const geo = screenToLonLat(point.x, point.y);
+  if (!geo) {
+    state.pointer=null;
+    $('map-coords').textContent=$('fact-lat').textContent=$('fact-lon').textContent='—';
+  }
+  if (state.textDrag) {
+    textDragMove(event);
+    hideTooltip();
+    event.preventDefault();
+    return;
+  }
+  // A pan drag outranks the measuring tool: the middle button can start one
+  // while 测量 is armed, and the picture has to follow it.
+  if (state.drag && !state.manualDrag) {
+    if (geo) updatePositionReadout(geo.lon, geo.lat, point);
+    const dx = event.clientX - state.drag.x;
+    const dy = event.clientY - state.drag.y;
+    if (onDisc()) {
+      state.disc.x=state.drag.disc.x-dx/discRadius();
+      state.disc.y=state.drag.disc.y-dy/discRadius();
+    } else {
+      state.centerLon=state.drag.lon-dx/ppd();
+      state.centerLat=latitude(ordinate(state.drag.lat)+dy/ppd());
+    }
+    clampCenter();
+    renderSoon(true);
+    scheduleFeatures();
+    scheduleViewSave();
+    hideTooltip();
+    event.preventDefault();
+    return;
+  }
+  if (measure.on) {
+    if (measure.drag) {
+      measureMove(point);
+      if (geo) updatePositionReadout(geo.lon, geo.lat, point);
+      render();
+      event.preventDefault();
+      return;
+    }
+    stage.style.cursor = measureHitTest(point.x, point.y) ? 'move' : 'crosshair';
+    hideTooltip();
+    if (geo) updatePositionReadout(geo.lon, geo.lat, point);
+    return;
+  }
+  if (state.manualDrag) {
+    const drag = state.manualDrag;
+    if (!drag.moved && Math.hypot(point.x - drag.x, point.y - drag.y) < 3) return;
+    drag.moved = true;
+    if (geo) {
+      const mark = state.manualMarks.find((item) => item.id === state.manualDrag.id);
+      if (mark) {
+        mark.lon = geo.lon;
+        mark.lat = geo.lat;
+        updatePositionReadout(geo.lon, geo.lat, point);
+        renderSoon();
+        setStatus(`${mark.text}：${formatCoord(mark.lon, mark.lat)}`);
+      }
+    }
+    event.preventDefault();
+    return;
+  }
+  if (geo) updatePositionReadout(geo.lon, geo.lat, point);
+  const hit = featureAt(point.x, point.y);
+  state.hover = hit;
+  if (hit) {
+    stage.style.cursor = 'pointer';
+    showTooltip(hit, point);
+  } else {
+    stage.style.cursor = '';
+    hideTooltip();
+  }
+});
+
+function endDrag(event) {
+  if (state.textDrag) {
+    state.textDrag = null;
+    stage.style.cursor = measure.on ? 'crosshair' : '';
+    if (event && event.pointerId !== undefined) {
+      try { stage.releasePointerCapture(event.pointerId); } catch (error) { /* noop */ }
+    }
+    flushRender();
+    return;
+  }
+  if (measure.drag) {
+    measureUp();
+    stage.classList.remove('measuring');
+    if (event && event.pointerId !== undefined) {
+      try { stage.releasePointerCapture(event.pointerId); } catch (error) { /* noop */ }
+    }
+    flushRender();
+    return;
+  }
+  if (state.manualDrag) {
+    const moved = state.manualDrag.moved;
+    state.manualDrag = null;
+    if (moved && state.selectedMark) selectManualMark(state.selectedMark);
+    endInteraction();
+    if (event && event.pointerId !== undefined) {
+      try { stage.releasePointerCapture(event.pointerId); } catch (error) { /* noop */ }
+    }
+    flushRender();
+    return;
+  }
+  if (!state.drag) return;
+  state.drag = null;
+  endInteraction();
+  stage.classList.remove('dragging');
+  // The measuring tool owns the inline cursor; put it back after a pan.
+  stage.style.cursor = measure.on ? 'crosshair' : '';
+  if (event && event.pointerId !== undefined) {
+    try { stage.releasePointerCapture(event.pointerId); } catch (error) { /* noop */ }
+  }
+  flushRender();
+  scheduleFeatures();
+}
+
+stage.addEventListener('pointerup', endDrag);
+stage.addEventListener('pointercancel', endDrag);
+stage.addEventListener('pointerleave', () => {
+  hideTooltip();
+  $('map-coords').textContent = '—';
+});
+
+stage.addEventListener('dblclick', (event) => {
+  if (state.fullscreen) {
+    setMapFullscreen(false);
+    return;
+  }
+  const point = stagePoint(event);
+  const manual = manualAt(point.x, point.y);
+  if (manual) {
+    editManualMark(manual.mark);
+    return;
+  }
+  const feature = featureAt(point.x, point.y);
+  if (!feature) return;
+  const text = `${featureName(feature)}　${formatCoord(feature.lon, feature.lat)}`;
+  if (!navigator.clipboard || !navigator.clipboard.writeText) {
+    setStatus('剪贴板不可用', 'error');
+    return;
+  }
+  navigator.clipboard.writeText(text)
+    .then(() => setStatus(`已复制：${text}`))
+    .catch(() => setStatus('复制失败', 'error'));
+});
+
+stage.addEventListener('wheel', (event) => {
+  event.preventDefault();
+  const point = stagePoint(event);
+  beginInteraction();
+  zoomBy(Math.exp(-event.deltaY * 0.0016), point, true);
+  endInteractionSoon();
+}, { passive: false });
+
+function showTooltip(feature, point) {
+  const box = $('map-tooltip');
+  if (!box) return;
+  box.innerHTML = '';
+  const title = document.createElement('b');
+  title.textContent = featureName(feature);
+  const detail = document.createElement('small');
+  detail.textContent = `${feature.class} · ${formatKm(feature.diameter_km)} · `
+    + formatCoord(feature.lon, feature.lat);
+  box.appendChild(title);
+  box.appendChild(detail);
+  box.hidden = false;
+  const width = box.offsetWidth || 180;
+  box.style.left = Math.min(state.width - width - 8, point.x + 14) + 'px';
+  box.style.top = Math.max(4, point.y + 14) + 'px';
+}
+
+function hideTooltip() {
+  const box = $('map-tooltip');
+  if (box) box.hidden = true;
+}
+
+/* ── view persistence and share links ───────────────────────────────────── */
+
+/** The current view as the hash a shared link carries. */
+function mapViewHash() {
+  if (onDisc()) return `#${state.centerLon.toFixed(5)},${state.centerLat.toFixed(5)},${Math.floor(viewZoom())},1,ortho,${state.disc.k.toFixed(4)}`;
+  return `#${state.centerLon.toFixed(4)},${state.centerLat.toFixed(4)},`
+    + `${state.zoom},${state.scale.toFixed(3)}` + (mercator()?',mercator':'');
+}
+
+/** Remember the view without touching the address bar.
+ *
+ * Writing ``history.replaceState`` on every pan and wheel tick is what filled
+ * a Windows browser's history with one entry per gesture.  The view now lives
+ * in local storage; the URL only changes when the reader asks for a link.
+ */
+function scheduleViewSave() {
+  if (state.hashTimer) clearTimeout(state.hashTimer);
+  state.hashTimer = setTimeout(saveViewState, 350);
+}
+
+function saveViewState() {
+  state.hashTimer = null;
+  if (!state.health || (onDisc() ? !state.plate.remote : !atlasAvailable || localAtlas)) return;
+  try {
+    const key='lunarmap-static-view';
+    const value=mapViewHash().slice(1);
+    if (!onDisc()) window.localStorage.setItem(key+'-flat',value);
+    window.localStorage.setItem(key,value+(onDisc()?','+state.plate.id:''));
+  } catch (error) { /* private mode or a locked-down host */ }
+}
+
+function readSavedView() {
+  let raw = '';
+  try {
+    raw = window.localStorage.getItem('lunarmap-static-view') || '';
+  } catch (error) {
+    return false;
+  }
+  if (raw.split(',')[4]==='ortho') {
+    try {applyViewHash(window.localStorage.getItem('lunarmap-static-view-flat'))} catch {}
+  }
+  return applyViewHash(raw);
+}
+
+/** Copy the current view into the address bar over the existing entry, then
+ *  put the whole URL on the clipboard. */
+function copyMapLink() {
+  const hash = mapViewHash();
+  try {
+    history.replaceState(null, '', hash);
+  } catch (error) { /* file:// or a locked-down host */ }
+  const current = String((window.location && window.location.href) || '');
+  const url = current ? current.split('#')[0] + hash : hash;
+  const done = () => setStatus('已复制当前视角链接');
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(url).then(done).catch(() => {
+      setStatus('链接：' + url);
+    });
+  } else {
+    setStatus('链接：' + url);
+  }
+}
+
+function applyViewHash(raw) {
+  const parts = String(raw || '').replace(/^#/, '').split(',');
+  if (parts.length < 3) return false;
+  const lon = Number(parts[0]);
+  const lat = Number(parts[1]);
+  const zoom = Number(parts[2]);
+  const scale = Number(parts[3]);
+  if (![lon, lat, zoom].every(Number.isFinite)) return false;
+  if (parts[4]==='ortho' && Math.abs(lon)<=90 && Math.abs(lat)<=90) {
+    state.pendingDisc={...discPoint(lon,lat),k:clamp(Number(parts[5])||1,.6,512)};
+    state.pendingPlateId=parts[6] || '';
+    return true;
+  }
+  state.projection=parts[4]==='mercator' ? 'mercator' : 'equirect';
+  $('projection').value=state.projection;
+  state.centerLon = clamp(lon, -180, 180);
+  state.centerLat = clamp(lat, -90, 90);
+  state.zoom = clamp(Math.round(zoom), MIN_ZOOM, MAX_ZOOM);
+  if (Number.isFinite(scale) && scale > 0) state.scale = clamp(scale, 0.18, 16);
+  return true;
+}
+
+function readHash() {
+  return applyViewHash(window.location && window.location.hash);
+}
+
+/* ── wiring ─────────────────────────────────────────────────────────────── */
+
+/** The geometric-overlay switches, read once and then kept in state. */
+function readMarks() {
+  const read = (id, fallback) => {
+    const input = $(id);
+    return input ? input.checked : fallback;
+  };
+  state.marks = {
+    terminator: read('mark-terminator', true),
+    poles: read('mark-poles', true),
+    equator: read('mark-equator', true),
+    subsolar: read('mark-subsolar', true),
+    libration: read('mark-libration', true),
+    graticule: read('mark-graticule', true),
+  };
+}
+
+function syncMarkChips() {
+  for (const input of document.querySelectorAll('.mark-chip input')) {
+    const chip = input.closest('.mark-chip');
+    if (chip) chip.dataset.on = String(input.checked);
+  }
+  $('graticule-spacing').disabled = !state.marks.graticule;
+  const marks = Object.values(state.marks);
+  $('mark-count').textContent = `已选 ${marks.filter(Boolean).length} / ${marks.length}`;
+  $('marks-all').textContent = marks.every(Boolean) ? '全不选' : '全选';
+}
+
+/** Re-ask the light with a short delay: dragging a number is one request. */
+let lightingTimer = null;
+function applyLightingSoon(immediate) {
+  if (lightingTimer) clearTimeout(lightingTimer);
+  const run = () => {
+    lightingTimer = null;
+    loadLighting().catch((error) => {
+      setStatus('星历计算失败：' + String(error.message || error));
+    });
+  };
+  if (immediate) run();
+  else lightingTimer = setTimeout(run, 220);
+}
+
+/** Move the instant by one step of the nudge ladder (-1d, +15m, …). */
+function nudgeLighting(step) {
+  const match = /^([+-])(\d+)([mhdw])$/.exec(String(step));
+  if (!match) return;
+  const when = lightingWhen();
+  if (!when) return;
+  const unit = match[3] === 'm' ? 60
+    : match[3] === 'h' ? 3600
+      : match[3] === 'd' ? 86400 : 604800;
+  const delta = Number(match[2]) * (match[1] === '-' ? -1 : 1) * unit * 1000;
+  const local = new Date(Date.parse(when) + delta + lightZoneOffset() * 3600 * 1000);
+  const pad = (n) => String(n).padStart(2, '0');
+  $('light-when').value = `${local.getUTCFullYear()}-`
+    + `${pad(local.getUTCMonth() + 1)}-${pad(local.getUTCDate())}`
+    + `T${pad(local.getUTCHours())}:${pad(local.getUTCMinutes())}`;
+  applyLightingSoon(true);
+}
+
+const annotationModes = ['map-style-open', 'map-classes-open', 'map-geometry-open'];
+let previousPanes = null;
+const annotationSlots = new WeakMap();
+
+function setMapDisclosure(button, open) {
+  const panel = $(button.getAttribute('aria-controls'));
+  // Detached panes can be outside the toolbar. Hide and restore them with it,
+  // including when measurement, fullscreen or a narrow drawer closes the bar.
+  if (panel.id === 'annot-detail' && panel.hidden === open) {
+    if (open) {
+      previousPanes ??= annotationModes.filter(id => id !== 'map-geometry-open');
+      for (const id of previousPanes) setMapDisclosure($(id), true);
+    } else {
+      previousPanes = annotationModes.filter(id => $(id).getAttribute('aria-expanded') === 'true');
+      for (const id of previousPanes) setMapDisclosure($(id), false);
+    }
+  }
+  if (!open && document.activeElement && panel.contains(document.activeElement)) button.focus();
+  panel.hidden = !open;
+  const slot = annotationSlots.get(panel);
+  if (slot) slot.hidden = !open;
+  button.setAttribute('aria-expanded', String(open));
+  if (button.dataset.windowLabel) {
+    const label = (open ? '折叠' : '展开') + button.dataset.windowLabel;
+    button.setAttribute('aria-label', label);
+    button.title = label;
+  }
+}
+
+function wireMapDivider(shell, column, compact, showColumn) {
+  const {side, panel, divider} = column;
+  const direction = side === 'left' ? 1 : -1;
+  const minWidth = side === 'left' ? 172 : 205;
+  const widthProperty = `--map-${side}-width`;
+  let drag = null;
+  let suppressClick = false;
+  const resize = (width) => {
+    shell.style.setProperty(widthProperty, `${Math.round(clamp(width, minWidth, 400))}px`);
+    if (!window.ResizeObserver) resizeCanvas();
+  };
+
+  divider.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0 || drag) return;
+    suppressClick = false;
+    if (compact.matches) return;
+    drag = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      width: panel.hidden ? 0 : panel.getBoundingClientRect().width,
+      widthValue: shell.style.getPropertyValue(widthProperty),
+      open: !panel.hidden,
+      moved: false,
+    };
+    divider.setPointerCapture(event.pointerId);
+    divider.classList.add('map-resizing');
+  });
+  divider.addEventListener('pointermove', (event) => {
+    if (!drag || event.pointerId !== drag.pointerId || compact.matches) return;
+    const distance = direction * (event.clientX - drag.startX);
+    if (!drag.moved && Math.abs(distance) < 4) return;
+    drag.moved = true;
+    const width = drag.width + distance;
+    if (width < 90) {
+      shell.style.setProperty(widthProperty, drag.widthValue);
+      if (!panel.hidden) showColumn(column, false);
+    } else {
+      if (panel.hidden) showColumn(column, true);
+      resize(width);
+    }
+  });
+  const finish = (event) => {
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    if (event.type !== 'pointerup' && drag.moved && !compact.matches) {
+      shell.style.setProperty(widthProperty, drag.widthValue);
+      showColumn(column, drag.open);
+    }
+    suppressClick = drag.moved;
+    drag = null;
+    divider.classList.remove('map-resizing');
+  };
+  divider.addEventListener('pointerup', finish);
+  divider.addEventListener('lostpointercapture', finish);
+  divider.addEventListener('click', (event) => {
+    if (suppressClick && event.detail) return;
+    showColumn(column, panel.hidden);
+  });
+  divider.addEventListener('keydown', (event) => {
+    if (compact.matches || panel.hidden || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+    const distance = event.key === 'ArrowLeft' ? -16 : 16;
+    resize(panel.getBoundingClientRect().width + direction * distance);
+    event.preventDefault();
+    event.stopPropagation();
+  });
+}
+
+function wireMapWindows(shell, columns, showColumn, resetColumns) {
+  const layer = $('map-window-layer');
+  const items = Array.from(document.querySelectorAll('[data-map-window]'), (panel) => {
+    const column = columns.find(({side}) => side === panel.dataset.mapWindow);
+    const fold = column.trigger || $(panel.id + '-fold');
+    if (!column.trigger) fold.dataset.windowLabel ||= panel.getAttribute('aria-label');
+    return {
+      panel, column, fold,
+      expanded: fold.getAttribute('aria-expanded') === 'true',
+    };
+  });
+  let gesture = null;
+  let topWindow = 0;
+
+  const place = (panel, x, y) => {
+    const maxX = Math.max(6, layer.clientWidth - panel.offsetWidth - 6);
+    const maxY = Math.max(6, layer.clientHeight - panel.offsetHeight - 6);
+    panel.style.left = `${Math.round(clamp(x, 6, maxX))}px`;
+    panel.style.top = `${Math.round(clamp(y, 6, maxY))}px`;
+  };
+  const fit = (panel) => {
+    if (panel.parentElement === layer && layer.clientWidth) {
+      place(panel, parseFloat(panel.style.left), parseFloat(panel.style.top));
+    }
+  };
+  const dock = (item, before, resetOrder = false) => {
+    const {panel, column} = item;
+    const slot = annotationSlots.get(panel);
+    const sibling = before && before.parentElement === column.panel ? before : null;
+    column.panel.insertBefore(panel, resetOrder ? null : slot || sibling);
+    if (slot) {
+      slot.remove();
+      annotationSlots.delete(panel);
+    }
+    for (const property of ['left', 'top', 'width', 'height', 'z-index']) panel.style.removeProperty(property);
+  };
+
+  for (const [index, item] of items.entries()) {
+    const {panel, column, fold} = item;
+    $(panel.id + '-reset').addEventListener('click', (event) => {
+      if (gesture) return;
+      const next = items.slice(index + 1).find(({panel: sibling}) => sibling.parentElement === column.panel);
+      if (!column.trigger && column.panel.hidden) showColumn(column, true);
+      dock(item, next?.panel);
+      if (!column.trigger) setMapDisclosure(fold, item.expanded);
+      event.currentTarget?.focus({preventScroll: true});
+      panel.scrollIntoView({block: 'nearest'});
+    });
+    panel.addEventListener('pointerdown', () => {
+      if (panel.parentElement === layer) panel.style.zIndex = String(++topWindow);
+    }, {capture: true});
+    const begin = (event, edge = '') => {
+      if (gesture || event.button !== 0 || event.target.closest('button, label, input, select')) return;
+      const box = panel.getBoundingClientRect();
+      const origin = layer.getBoundingClientRect();
+      gesture = {
+        item, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY,
+        left: box.left - origin.left, top: box.top - origin.top, width: box.width,
+        edge, height: box.height, oldWidth: panel.style.width, oldHeight: panel.style.height,
+        wasFloating: panel.parentElement === layer, next: panel.nextElementSibling,
+        moved: false, overDock: false,
+      };
+      shell.setPointerCapture(event.pointerId);
+      event.preventDefault();
+    };
+    $(panel.id + '-head').addEventListener('pointerdown', event => begin(event));
+    panel.querySelector('.map-window-resize')?.addEventListener('pointerdown', event => begin(event, 'se'));
+    if (panel.classList.contains('annotation-pane')) {
+      for (const edge of ['n', 's', 'w', 'e', 'ne', 'nw', 'se', 'sw']) {
+        const handle = document.createElement('span');
+        handle.className = 'annotation-edge';
+        handle.dataset.edge = edge;
+        handle.setAttribute('aria-hidden', 'true');
+        handle.addEventListener('pointerdown', event => begin(event, edge));
+        panel.appendChild(handle);
+      }
+    }
+  }
+
+  shell.addEventListener('pointermove', (event) => {
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+    const {item, startX, startY, left, top, width} = gesture;
+    const dx = event.clientX - startX;
+    const dy = event.clientY - startY;
+    const {panel, column} = item;
+    if (!gesture.moved) {
+      if (Math.hypot(dx, dy) < 5) return;
+      gesture.moved = true;
+      if (!gesture.wasFloating) {
+        // Keep adjacent panes from sliding under the one being resized.
+        if (gesture.edge && panel.classList.contains('annotation-pane')) {
+          const slot = document.createElement('div');
+          slot.style.width = width + 'px';
+          slot.style.height = gesture.height + 'px';
+          slot.style.maxWidth = '100%';
+          column.panel.insertBefore(slot, panel);
+          annotationSlots.set(panel, slot);
+        }
+        layer.appendChild(panel);
+        panel.style.width = `${width}px`;
+      }
+      panel.style.zIndex = String(++topWindow);
+      panel.classList.add('map-window-moving');
+    }
+    const {edge, height} = gesture;
+    if (edge) {
+      // Constrain the moving sides, keeping the opposite sides fixed.
+      const right = left + width, bottom = top + height;
+      const x = edge.includes('w') ? clamp(left + dx, 6, right - 206) : left;
+      const y = edge.includes('n') ? clamp(top + dy, 6, bottom - 115) : top;
+      const x2 = edge.includes('e') ? clamp(right + dx, x + 206, layer.clientWidth - 6) : right;
+      const y2 = edge.includes('s') ? clamp(bottom + dy, y + 115, layer.clientHeight - 6) : bottom;
+      panel.style.width = Math.round(x2 - x) + 'px';
+      panel.style.height = Math.round(y2 - y) + 'px';
+      place(panel, x, y);
+      return;
+    }
+    const home = column.panel.getBoundingClientRect();
+    gesture.overDock = !column.free && !column.panel.hidden && event.clientX >= home.left && event.clientX <= home.right
+      && event.clientY >= home.top && event.clientY <= home.bottom;
+    column.panel.classList.toggle('map-drop-target', gesture.overDock);
+    place(panel, left + dx, top + dy);
+  });
+  const finish = (event) => {
+    if (!gesture || event.pointerId !== gesture.pointerId) return;
+    const {item, moved, overDock, wasFloating, left, top, next, oldWidth, oldHeight} = gesture;
+    gesture = null;
+    if (!moved) return;
+    const {panel, column} = item;
+    column.panel.classList.remove('map-drop-target');
+    panel.classList.remove('map-window-moving');
+    if (event.type !== 'pointerup') {
+      if (!wasFloating) dock(item, next);
+      panel.style.width = oldWidth;
+      panel.style.height = oldHeight;
+      if (wasFloating) place(panel, left, top);
+    } else if (overDock) {
+      const before = Array.from(column.panel.children).find((sibling) => {
+        if (!sibling.dataset.mapWindow) return false;
+        const bounds = sibling.getBoundingClientRect();
+        return event.clientY < bounds.top + bounds.height / 2;
+      });
+      dock(item, before);
+    }
+  };
+  $('map-layout-reset').addEventListener('click', () => {
+    if (gesture) return;
+    resetColumns();
+    for (const item of items) {
+      dock(item, null, true);
+      setMapDisclosure(item.fold, item.expanded);
+    }
+    if ($('map-header').hidden) $('map-header-grip').click();
+    setStatus('已恢复默认工作区布局');
+  });
+  shell.addEventListener('pointerup', finish);
+  shell.addEventListener('lostpointercapture', finish);
+  window.addEventListener('resize', () => items.forEach(({panel}) => fit(panel)));
+  if (window.ResizeObserver) {
+    const observer = new ResizeObserver((entries) => entries.forEach(({target}) => fit(target)));
+    for (const {panel} of items) observer.observe(panel);
+  }
+}
+
+function wireMapHeaderGrip() {
+  const grip = $('map-header-grip');
+  let drag = null;
+  let dragged = false;
+  const setOpen = (open) => {
+    if (open === (grip.getAttribute('aria-expanded') === 'true')) return;
+    if (!open) {
+      dismissSearch();
+      setMapDisclosure($('map-label-options-toggle'), false);
+    }
+    setMapDisclosure(grip, open);
+    const label = open ? '收起顶栏' : '展开顶栏';
+    grip.setAttribute('aria-label', label);
+    grip.title = (open ? '向上' : '向下') + '拖动或点击' + label;
+    if (!window.ResizeObserver) resizeCanvas();
+  };
+  grip.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0 || drag) return;
+    dragged = false;
+    drag = { id: event.pointerId, y: event.clientY };
+    grip.setPointerCapture(event.pointerId);
+    grip.classList.add('map-resizing');
+  });
+  const finish = (event) => {
+    if (!drag || drag.id !== event.pointerId) return;
+    const distance = event.clientY - drag.y;
+    drag = null;
+    grip.classList.remove('map-resizing');
+    if (event.type !== 'pointerup' || Math.abs(distance) < 20) return;
+    dragged = true;
+    setOpen(distance > 0);
+  };
+  grip.addEventListener('pointerup', finish);
+  grip.addEventListener('pointercancel', finish);
+  grip.addEventListener('lostpointercapture', finish);
+  grip.addEventListener('click', (event) => {
+    if (dragged && event.detail) return;
+    setOpen(grip.getAttribute('aria-expanded') === 'false');
+  });
+}
+
+function wireMapWorkspace() {
+  wireMapHeaderGrip();
+  const shell = $('map-shell');
+  const compact = window.matchMedia('(max-width: 900px), (max-width: 950px) and (pointer: coarse)');
+  const annotation = $('map-label-options-toggle');
+  const columns = ['left', 'right'].map((side) => ({
+    side,
+    panel: $('map-' + side),
+    divider: $('map-' + side + '-divider'),
+    desktopOpen: true,
+  }));
+  let compactColumn = null;
+
+  const paintColumns = () => {
+    for (const column of columns) {
+      const {side, panel, divider} = column;
+      const label = panel.getAttribute('aria-label');
+      const open = compact.matches ? column === compactColumn : column.desktopOpen;
+      setMapDisclosure(divider, open);
+      shell.classList.toggle(`map-${side}-hidden`, !open);
+      divider.setAttribute('aria-label', (open ? '收起' : '展开') + label);
+      divider.title = open && !compact.matches ? `调整${label}宽度，拖到边缘收起` : (open ? '收起' : '展开') + label;
+    }
+    if (!window.ResizeObserver) resizeCanvas();
+  };
+  const showColumn = (column, open) => {
+    if (compact.matches) {
+      compactColumn = open ? column : null;
+      if (open) setMapDisclosure(annotation, false);
+    } else {
+      column.desktopOpen = open;
+    }
+    paintColumns();
+  };
+  for (const column of columns) wireMapDivider(shell, column, compact, showColumn);
+  compact.addEventListener('change', () => {
+    compactColumn = null;
+    paintColumns();
+  });
+  const modes = annotationModes.map($);
+  const modeDocks = modes.map(mode => {
+    const panel = $(mode.getAttribute('aria-controls'));
+    mode.addEventListener('click', () => {
+      setMapDisclosure(mode, panel.hidden);
+      if (!panel.hidden) panel.scrollIntoView({block: 'nearest'});
+    });
+    $(panel.id + '-close').addEventListener('click', () => {
+      setMapDisclosure(mode, false);
+      mode.focus({preventScroll: true});
+    });
+    return {side: panel.dataset.mapWindow, panel: $('map-annotation-panes'), trigger: mode, free: true};
+  });
+  const closeOptions = () => {
+    setMapDisclosure(annotation, false);
+    annotation.focus({preventScroll: true});
+  };
+  $('annot-detail-fold').addEventListener('click', closeOptions);
+  const showAnnotations = open => {
+    if (open && compact.matches) {
+      compactColumn = null;
+      paintColumns();
+    }
+    setMapDisclosure(annotation, open);
+  };
+  annotation.addEventListener('click', () => showAnnotations($('annot-detail').hidden));
+  $('labels-toggle').addEventListener('click', () => {
+    if (state.labels && previousPanes === null) showAnnotations(true);
+  });
+  // Also works after the annotation panel has been dragged out of the header.
+  shell.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || event.isComposing || $('annot-detail').hidden ||
+        event.target.closest('#search-form') || state.fullscreen) return;
+    event.stopPropagation();
+    const focused = event.target.closest('.annotation-pane');
+    const active = focused && modes.find(mode => mode.getAttribute('aria-controls') === focused.id);
+    if (active) {
+      setMapDisclosure(active, false);
+      active.focus({preventScroll: true});
+    } else closeOptions();
+  });
+  $('map-measure').addEventListener('click', () => {
+    if (measure.on) setMapDisclosure(annotation, false);
+  });
+  for (const button of document.querySelectorAll('[data-map-fold]')) {
+    button.addEventListener('click', () => {
+      if (!button.disabled) setMapDisclosure(button, button.getAttribute('aria-expanded') === 'false');
+    });
+  }
+  const toolDock = {side: 'tools', panel: $('map-annotation-home'), trigger: annotation};
+  wireMapWindows(shell, [...columns, toolDock, ...modeDocks], showColumn, () => {
+    for (const column of columns) {
+      shell.style.removeProperty('--map-' + column.side + '-width');
+      column.desktopOpen = true;
+    }
+    compactColumn = null;
+    setMapDisclosure(annotation, false);
+    previousPanes = null;
+    paintColumns();
+  });
+  paintColumns();
+}
+
+/** The hemisphere letter beside the map's observer fields follows the sign. */
+function updateMapHemispheres() {
+  const lat = Number($('light-lat') && $('light-lat').value);
+  const lon = Number($('light-lon') && $('light-lon').value);
+  if ($('map-lat-hemi')) $('map-lat-hemi').textContent = lat < 0 ? 'S' : 'N';
+  if ($('map-lon-hemi')) $('map-lon-hemi').textContent = lon < 0 ? 'W' : 'E';
+}
+
+/** Hide every piece of page chrome except the map stage itself. */
+function setMapFullscreen(on) {
+  state.fullscreen = !!on;
+  if (document.body) document.body.classList.toggle('map-fullscreen', state.fullscreen);
+  if (on) {
+    setMapDisclosure($('map-label-options-toggle'), false);
+    dismissSearch();
+    hideTooltip();
+  }
+  $(on ? 'map-stage' : 'map-fullscreen').focus({preventScroll: true});
+  if ($('map-fullscreen')) {
+    $('map-fullscreen').setAttribute('aria-pressed', String(state.fullscreen));
+  }
+  // The stage's rectangle changes with the chrome, so the canvas and the
+  // projection both have to be measured again.
+  resizeCanvas();
+  render();
+  scheduleFeatures();
+  setStatus(state.fullscreen ? '全屏地图' : '就绪');
+}
+
+function paintRange(input) {
+  const min = Number(input.min || 0), max = Number(input.max || 100);
+  const fraction = min === max ? 0 : (Number(input.value) - min) / (max - min);
+  input.style.setProperty('--ui-range', (100 * fraction).toFixed(2) + '%');
+}
+
+function wire() {
+  wireBases();
+  const zoomCommand = (factor, immediate) => {
+    if (immediate) {
+      // A single click can afford one sharp repaint; the reduced-resolution
+      // path is for a wheel burst or a held key.
+      endInteraction();
+      zoomBy(factor);
+      return;
+    }
+    beginInteraction();
+    zoomBy(factor, null, true);
+    endInteractionSoon();
+  };
+  $('zoom-in').addEventListener('click', () => zoomCommand(1.6, true));
+  $('zoom-out').addEventListener('click', () => zoomCommand(1 / 1.6, true));
+  $('fit').addEventListener('click', fitView);
+  if ($('manual-clear')) {
+    $('manual-clear').addEventListener('click', clearManualMarks);
+  }
+  updateManualCount();
+  if ($('map-fullscreen')) {
+    $('map-fullscreen').addEventListener('click', () => setMapFullscreen(true));
+  }
+  if ($('map-measure')) {
+    $('map-measure').addEventListener('click', () => setMapMeasure(!measure.on));
+  }
+  const search = $('search-form');
+  search.addEventListener('submit', runSearch);
+  for (const type of ['focusin', 'pointerdown']) {
+    document.addEventListener(type, event => {
+      if (!search.contains(event.target)) dismissSearch();
+    });
+  }
+  // Search-as-you-type: the catalogue is small and already in memory on the
+  // server, so waiting for Enter made a working search look broken.  An empty
+  // box closes the list; one character is enough to ask.
+  let composing = false;
+  const searchSoon = () => {
+    dismissSearch();
+    const text = $('search-input').value.trim();
+    if (!text) return;
+    searchTimer = setTimeout(() => runSearch(), 180);
+  };
+  $('search-input').addEventListener('compositionstart', () => {
+    composing = true;
+    dismissSearch();
+  });
+  $('search-input').addEventListener('compositionend', () => {
+    composing = false;
+    searchSoon();
+  });
+  $('search-input').addEventListener('input', () => {
+    // An IME's intermediate pinyin is not a query: wait for the committed
+    // characters, or a Chinese search fires a burst of misses first.
+    if (!composing) searchSoon();
+  });
+  $('search-input').addEventListener('keydown', (event) => {
+    if (composing || event.isComposing) return;
+    if (event.key === 'Escape') dismissSearch();
+    if (event.key === 'ArrowDown' && !$('search-results').hidden) {
+      event.preventDefault();
+      $('search-results').children[0]?.focus();
+    }
+  });
+  $('classes-all').addEventListener('click', () => setAllLayers(true));
+  $('classes-none').addEventListener('click', () => setAllLayers(false));
+  const setLabels = (on) => {
+    state.labels = on;
+    $('labels-toggle').setAttribute('aria-pressed', String(on));
+    render();
+    updateFeatureCount();
+  };
+  $('labels-toggle').addEventListener('click', () => setLabels(!state.labels));
+  if ($('label-density')) {
+    const density = $('label-density');
+    const MAX_VALUE = 4;
+    const applyDensity = () => {
+      state.autoDensity = false;
+      const value = Number(density.value);
+      const max = value >= 3.5;
+      const wasMax = densityIsMax();
+      if ($('density-value')) {
+        $('density-value').textContent = max
+          ? 'MAX' : `${Math.round(Math.min(3, value) * 100)}%`;
+      }
+      for (const layer of (state.layers && state.layers.layers) || []) {
+        if (layer.type === 'features') state.density[layer.id] = max ? MAX_VALUE : value;
+      }
+      // MAX changes the *query* (no diameter floor, higher ceiling), not just
+      // the drawing, so the catalogue has to be asked for again.  Ordinary
+      // percentage changes only thin what is drawn and need no round trip.
+      if (max !== wasMax) scheduleFeatures();
+      render();
+    };
+    // 100% is a detent: one rightward drag stops there, and a second drag is
+    // needed to pass it.  Above 100% the labels stop avoiding each other.
+    // 300% is the second stop; pulling past it lands on MAX, which also drops
+    // the server's diameter floor and the page's caption-size gate.
+    let densityDetentSeen = false;
+    let densityLocked = false;
+    density.addEventListener('pointerdown', () => { densityLocked = false; });
+    density.addEventListener('input', () => {
+      let value = Number(density.value);
+      if (value > 1 && !densityDetentSeen) {
+        // The first attempt to cross 100% stops on the line.  The flag is not
+        // reset by that release: the next deliberate drag is allowed through.
+        value = 1;
+        densityDetentSeen = true;
+        densityLocked = true;
+      } else if (value > 1 && densityLocked) {
+        value = 1;
+      }
+      // The 300% line is a detent while the pointer is between it and MAX.
+      // Past the midpoint of that last stretch the request becomes MAX, so a
+      // single continued drag goes straight to "everything".
+      if (value > 3 && value < 3.5) value = 3;
+      else if (value >= 3.5) value = MAX_VALUE;
+      if (value !== Number(density.value)) density.value = String(value);
+      applyDensity();
+    });
+    density.addEventListener('change', () => {
+      densityLocked = false;
+      applyDensity();
+    });
+    // Double-click returns the density to 100%, the point where every class is
+    // on but the captions still avoid one another.
+    density.addEventListener('dblclick', () => {
+      densityDetentSeen = true;       // 100% itself is never stopped by the detent
+      densityLocked = false;
+      density.value = '1';
+      applyDensity();
+    });
+  }
+  $('name-language').addEventListener('change', (event) => {
+    const wanted = event.target.value;
+    state.language = wanted === 'en' || wanted === 'both' ? wanted : 'zh';
+    refreshLayerLanguage();
+  });
+  // 标注外观: the same handful of choices the full-disk page exposes.  Every
+  // one of them is a redraw, not a re-fetch: the catalogue did not change.
+  const styleControls = [
+    ['label-font', 'labelFont', 'number'],
+    ['label-colour', 'labelColour', 'check'],
+    ['text-color', 'textColor', 'text'],
+    ['text-stroke', 'textStroke', 'text'],
+    ['text-stroke-width', 'textStrokeWidth', 'number'],
+    ['marker-stroke', 'markerStroke', 'text'],
+    ['marker-stroke-width', 'markerStrokeWidth', 'number'],
+    ['text-bold', 'textBold', 'check'],
+    ['outline-color', 'outlineColor', 'text'],
+    ['outline-width', 'outlineWidth', 'number'],
+    ['outline-style', 'outlineStyle', 'text'],
+    ['label-overlap', 'avoidOverlap', 'avoid'],
+  ];
+  for (const [id, key, kind] of styleControls) {
+    const input = $(id);
+    if (!input) continue;
+    const apply = () => {
+      if (kind === 'check') state[key] = !!input.checked;
+      else if (kind === 'avoid') state.avoidOverlap = !input.checked;
+      else if (kind === 'number') {
+        const value = Number(input.value);
+        state[key] = Number.isFinite(value) && value > 0 ? value : 0;
+      } else state[key] = String(input.value || '');
+      render();
+    };
+    input.addEventListener('input', apply);
+    input.addEventListener('change', apply);
+  }
+  // 卫星坑 A/a: the caption mode, not a different feature set.
+  if ($('label-satellite')) {
+    $('label-satellite').addEventListener('click', () => {
+      const button = $('label-satellite');
+      const full = button.getAttribute('aria-pressed') === 'false';
+      state.satelliteFull = full;
+      button.setAttribute('aria-pressed', String(full));
+      button.textContent = full ? 'A' : 'a';
+      render();
+    });
+  }
+  if ($('label-satellites')) {
+    $('label-satellites').addEventListener('change', (event) => {
+      state.satellites = event.target.checked;
+      render();
+    });
+  }
+  if ($('label-crater-suffix')) {
+    $('label-crater-suffix').addEventListener('change', (event) => {
+      state.craterSuffix = !event.target.checked;
+      render();
+    });
+  }
+  if ($('label-crater-emphasis')) {
+    $('label-crater-emphasis').addEventListener('change', (event) => {
+      state.craterEmphasis = Math.max(0, Number(event.target.value) || 0);
+      render();
+    });
+  }
+  if ($('map-label-reset')) {
+    $('map-label-reset').addEventListener('click', () => { resetLabelSettings(); });
+  }
+  $('crater-only-outlines').addEventListener('change', event => {
+    state.craterOnlyOutlines = event.target.checked;
+    render();
+  });
+  bindMapScaleWidget('scale-bar', 'scale-grip', state.scaleBar, drawScaleBar, false);
+  $('map-scale-toggle').addEventListener('click', () => setScaleBarVisible(!state.scaleBar.visible));
+  $('scale-bar').addEventListener('click', event => {
+    if (!event.target?.closest?.('button')) $('scale-close').hidden = false;
+  });
+  $('scale-close').addEventListener('click', () => {
+    setScaleBarVisible(false);
+    $('map-scale-toggle').focus({preventScroll: true});
+  });
+  // Observation: every edit is the request; there is no apply button left.
+  updateMapHemispheres();
+  for (const id of ['light-when', 'light-tz', 'light-lat', 'light-lon', 'light-height']) {
+    const input = $(id);
+    if (!input) continue;
+    input.addEventListener('change', () => {
+      if (id === 'light-tz') input.value = formatZoneOffset(input.value);
+      updateMapHemispheres();
+      applyLightingSoon(true);
+    });
+    input.addEventListener('input', () => {
+      updateMapHemispheres();
+      applyLightingSoon(false);
+    });
+  }
+  for (const button of document.querySelectorAll('#light-nudges [data-nudge]')) {
+    button.addEventListener('click', () => nudgeLighting(button.dataset.nudge));
+  }
+  $('light-now').addEventListener('click', () => {
+    setLightNow();
+    applyLightingSoon(true);
+  });
+  $('light-from-map').addEventListener('click', () => {
+    $('light-lat').value = state.centerLat.toFixed(3);
+    $('light-lon').value = state.centerLon.toFixed(3);
+    updateMapHemispheres();
+    applyLightingSoon(true);
+  });
+
+  const markInputs = Array.from(document.querySelectorAll('.mark-chip input'));
+  const applyMarks = () => {
+    readMarks();
+    syncMarkChips();
+    render();
+  };
+  for (const input of markInputs) {
+    input.addEventListener('change', applyMarks);
+  }
+  $('marks-all').addEventListener('click', () => {
+    const checked = markInputs.some((input) => !input.checked);
+    for (const input of markInputs) input.checked = checked;
+    applyMarks();
+  });
+  readMarks();
+  syncMarkChips();
+  $('graticule-spacing').addEventListener('input', (event) => {
+    state.graticuleSpacing = GRATICULE_SPACINGS[Number(event.target.value)] || 0;
+    const text = state.graticuleSpacing ? `${state.graticuleSpacing}°` : '自动';
+    $('graticule-spacing-value').textContent = text;
+    event.target.setAttribute('aria-valuetext', text);
+    render();
+  });
+  wireMapWorkspace();
+  wireMarkEditor();
+  $('map-copy-link').addEventListener('click', copyMapLink);
+
+  if ($('light-tz')) {
+    $('light-tz').value = formatZoneOffset(-new Date().getTimezoneOffset() / 60);
+  }
+  setLightNow();
+  applyLightingSoon(true);
+  $('outline-toggle').addEventListener('change', (event) => {
+    state.outlines = event.target.checked;
+    // The outline geometry rides along with the feature query, so a fresh
+    // query is what turns the layer on or off.
+    refreshFeatures();
+  });
+  $('text-follow-toggle').addEventListener('change', (event) => {
+    state.textFollow = event.target.checked;
+    // Turning it on may be the first thing that asks for outline paths.
+    refreshFeatures();
+  });
+  $('round-outline-toggle').addEventListener('change', (event) => {
+    state.roundOutlines = event.target.checked;
+    render();
+  });
+  $('linear-outline-toggle').addEventListener('change', (event) => {
+    state.linearOutlines = event.target.checked;
+    render();
+  });
+  $('mountain-outline-toggle').addEventListener('change', (event) => {
+    state.mountainOutlines = event.target.checked;
+    render();
+  });
+  function displayValue(id, text) {
+    $(id + '-value').textContent = text;
+    $(id).setAttribute('aria-valuetext', text);
+  }
+  if ($('base-brightness')) {
+    const brightness = $('base-brightness');
+    const applyBrightness = () => {
+      state.brightness = Number(brightness.value) || 1;
+      displayValue('base-brightness', Math.round(state.brightness * 100) + '%');
+      render();
+    };
+    brightness.addEventListener('input', applyBrightness);
+    brightness.addEventListener('dblclick', () => {
+      brightness.value = '1';
+      applyBrightness();
+    });
+  }
+  $('clear-selection').addEventListener('click', () => {
+    selectFeature(null);
+  });
+  $('copy-coords').addEventListener('click', async () => {
+    const point = state.selectedMark || state.pointer;
+    const text = point ? formatCoord(point.lon, point.lat) : formatCoord(state.centerLon, state.centerLat);
+    try {
+      await navigator.clipboard.writeText(text);
+      setStatus('坐标已复制');
+    } catch (error) {
+      setStatus('复制失败');
+    }
+  });
+  $('export-map').addEventListener('click', exportView);
+  document.addEventListener('keydown', (event) => {
+    if ($('mark-editor').open) return;
+    if (event.target && /input|textarea|select/i.test(event.target.tagName)) return;
+    if (event.key === '+' || event.key === '=') { zoomCommand(1.6); event.preventDefault(); }
+    else if (event.key === '-' || event.key === '_') { zoomCommand(1 / 1.6); event.preventDefault(); }
+    else if (event.key === '0') { fitView(); event.preventDefault(); }
+    else if (event.key === 'ArrowLeft') { panBy(-0.18, 0); event.preventDefault(); }
+    else if (event.key === 'ArrowRight') { panBy(0.18, 0); event.preventDefault(); }
+    else if (event.key === 'ArrowUp') { panBy(0, 0.18); event.preventDefault(); }
+    else if (event.key === 'ArrowDown') { panBy(0, -0.18); event.preventDefault(); }
+    else if (event.key === 'Escape') {
+      dismissSearch();
+      if (state.fullscreen) setMapFullscreen(false);
+    }
+  });
+  window.addEventListener('resize', resizeCanvas);
+  // Read the final value after the density detents and double-click resets.
+  for (const slider of document.querySelectorAll('input[type="range"]')) {
+    const paint = () => paintRange(slider);
+    paint();
+    for (const event of ['input', 'change', 'dblclick']) slider.addEventListener(event, paint);
+  }
+  if (window.ResizeObserver) {
+    new ResizeObserver(() => resizeCanvas()).observe(stage);
+  }
+  // A monitor change can leave the CSS viewport unchanged.
+  function trackResolution() {
+    const query = window.matchMedia('(resolution: ' + window.devicePixelRatio + 'dppx)');
+    query.addEventListener('change', () => {
+      trackResolution();
+      resizeCanvas();
+    }, {once:true});
+  }
+  trackResolution();
+}
+
+function panBy(fractionX, fractionY) {
+  beginInteraction();
+  if (onDisc()) {
+    state.disc.x+=fractionX*state.width/discRadius();
+    state.disc.y-=fractionY*state.height/discRadius();
+  } else {
+    state.centerLon+=fractionX*state.width/ppd();
+    state.centerLat=latitude(ordinate(state.centerLat)+fractionY*state.height/ppd());
+  }
+  clampCenter();
+  renderSoon();
+  endInteractionSoon();
+  scheduleFeatures();
+  scheduleViewSave();
+}
+
+async function exportView() {
+  const button = $('export-map');
+  button.disabled = true;
+  try {
+    endInteraction();
+    flushRender();
+    const view = mapViewHash();
+    const deadline = Date.now() + 15000;
+    if (!await refreshFeatures()) throw new Error("标注尚未就绪");
+    while (state.loading > 0 && Date.now() < deadline && view === mapViewHash()) {
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    flushRender();
+    if (state.loading || view !== mapViewHash() || [...wantedTiles].some(t => t.failed)) {
+      throw new Error('视图变化或瓦片不完整');
+    }
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+    if (!blob) throw new Error('PNG');
+    const link = document.createElement('a');
+    link.download = 'LunarMap-static-' + Date.now() + '.png';
+    link.href = URL.createObjectURL(blob);
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+  } catch (error) {
+    setStatus('导出失败：' + error.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function boot() {
+  wire();
+  resizeCanvas();
+  // Recheck the stage after the initial page layout has settled.
+  for (const delay of [120, 400, 1200]) {
+    setTimeout(() => {
+      const rect = stage.getBoundingClientRect();
+      if (rect.width > 1 && rect.height > 1
+          && (Math.abs(rect.width - state.width) > 0.5
+              || Math.abs(rect.height - state.height) > 0.5)) {
+        resizeCanvas();
+      }
+    }, delay);
+  }
+  if (!readHash()) readSavedView();
+  window.addEventListener('pagehide',saveViewState);
+  clampCenter();
+  try {
+    await Promise.all([loadHealth(), loadLayers()]);
+    installSources(state.health);
+    saveViewState();
+    setStatus('就绪');
+  } catch (error) {
+    setStatus('本地地图服务连接失败：' + String(error.message || error));
+    return;
+  }
+  updatePositionReadout(state.centerLon, state.centerLat);
+  render();
+  scheduleFeatures();
+}
+
+boot();

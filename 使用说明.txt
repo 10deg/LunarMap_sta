@@ -1,0 +1,31 @@
+﻿LunarMap static 0.3.0 · Windows x64 便携版
+
+请解压整个程序包。此包不含底图。运行 LunarMapStatic.exe，程序会打开本机浏览器。
+底图请放到与 LunarMapStatic.exe 同级的 kernels 文件夹。原有的七个星历文件需保留。
+支持任选一种底图，也可以同时放入多种。
+
+本项目衍生自 Tsukikage 的月面地图服务 https://github.com/10deg/Tsukikage
+程序发布页 https://github.com/10deg/LunarMap_sta/releases/tag/v0.3.0
+本项目不提供 SLDEM 底图下载。已有的全月图仍可使用。
+LROC 金字塔版    34748 × 34748，1.51 GiB，九级缩放，低配置电脑推荐。
+LROC 普通版      34748 × 34748，1.12 GiB。盘心同为 100 m/px，节省空间，缩小时计算量更大。
+LROC 2011 版     24000 × 24000，549 MiB。约 144.8 m/px，低角度光照，适合看整幅月盘。
+三种 LROC 原图均为正面正射拼图，阴影固定。文件无需解压或转换。替换正在使用的地图前请关闭程序。
+
+启动自动扫描。运行中放入文件后，在左侧“月面显示”点击“重新扫描”。使用“底图”菜单切换。
+同浏览器、同地址且允许本地存储时，下次自动恢复上次的底图及视角。
+“临时导入”仅用于本次打开 kernels 以外的文件，不会复制到安装目录。
+文件按内容识别，可以改名。使用原始文件，勿改尺寸、裁切或重新编码。同一影像只需保留一种格式。
+
+新版金字塔 TIFF 下载（推荐）
+https://pds.lroc.im-ldi.com/data/LRO-L-LROC-5-RDR-V1.0/LROLRC_2001/EXTRAS/BROWSE/WAC_ROI/WAC_ROI_NEARSIDE_DAWN/WAC_ROI_NEARSIDE_DAWN_O000N0000_100M.PYR.TIF
+新版普通 TIFF 下载
+https://pds.lroc.im-ldi.com/data/LRO-L-LROC-5-RDR-V1.0/LROLRC_2001/EXTRAS/BROWSE/WAC_ROI/WAC_ROI_NEARSIDE_DAWN/WAC_ROI_NEARSIDE_DAWN_O000N0000_100M.TIF
+2011 年原图下载
+https://lroc.im-ldi.com/ptif/download_file?fName=wac_nearside.tif
+
+新版原图下载页
+https://data.lroc.im-ldi.com/lroc/view_rdr_product/WAC_ROI_NEARSIDE_DAWN_O000N0000_100M
+旧版原图下载页
+https://lroc.im-ldi.com/images/293
+影像来源 NASA/GSFC/Arizona State University

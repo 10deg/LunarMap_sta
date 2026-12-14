@@ -1,0 +1,19 @@
+# 致谢与数据来源
+
+LunarMap static 是基于 [Tsukikage 月面地图服务](https://github.com/10deg/Tsukikage) 的衍生项目。地图交互、地貌标注、地名目录与观测计算沿用并改编自上游项目。代码许可见 [MIT 许可证](LICENSE)。
+
+## 地貌目录与标注
+
+- [IAU 行星命名录](https://planetarynames.wr.usgs.gov/Page/MOON/target) 提供官方地名、地貌分类、位置、直径与命名资料，由 IAU 行星系统命名工作组和 USGS Astrogeology 维护。
+- [月球与行星地名库 LPND](https://lpnd.bao.ac.cn/) 提供中文译名和词条资料，感谢中国科学院国家天文台、国家天文科学数据中心。
+- Christian Legrand 和 Patrick Chevalley 的 [Virtual Moon Atlas](https://www.ap-i.net/avl/en/start) 为合并目录提供地貌分类和扩充条目。
+- Lunar 100 观测目标编号与名称来自 Charles A. Wood 发表在 2004 年 4 月《Sky & Telescope》上的观测清单，参见 [The Lunar 100](https://skyandtelescope.org/observing/the-lunar-100/)。
+
+## 外部影像
+
+用户可从 NASA、GSFC 和 Arizona State University 的 LROC 团队下载 [WAC Nearside Dawn 100M](https://data.lroc.im-ldi.com/lroc/view_rdr_product/WAC_ROI_NEARSIDE_DAWN_O000N0000_100M) 或 [2011 年 Nearside Spectacular!](https://lroc.im-ldi.com/images/293)。程序读取用户提供的原始 TIFF 并按正射投影叠加标注。发行包不包含底图。
+
+## 星历与运行环境
+
+- [NASA/JPL NAIF](https://naif.jpl.nasa.gov/pub/naif/generic_kernels/) 的 SPICE 工具及星历内核用于计算月球位置、月相和观测几何，随程序提供的文件列于 [SHA256SUMS](SHA256SUMS)。
+- Windows 便携版使用 [CPython](https://www.python.org/)、[NumPy](https://numpy.org/) 和 [SpiceyPy](https://github.com/AndrewAnnex/SpiceyPy)。相关许可见 [licenses](licenses/)。
