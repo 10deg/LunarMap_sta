@@ -1098,7 +1098,7 @@ async function packedAtlas(file) {
   const count=end.getUint16(10,true);
   const directory=end.getUint32(16,true), length=end.getUint32(12,true);
   if (end.getUint32(0,true)!==0x06054b50 || end.getUint32(4,true) ||
-      end.getUint16(8,true)!==count || ![6,8,9].includes(count) || end.getUint16(20,true) ||
+      end.getUint16(8,true)!==count || count<6 || count>9 || end.getUint16(20,true) ||
       length>65536 || directory+length!==file.size-22) bad();
   const table=await read(directory,length), parts=[];
   let pos=0, entry=0;
@@ -1163,9 +1163,9 @@ async function importLevels(files) {
   }
   const base=[0,1,2,3,4,5];
   if (base.some(z=>combined[z])) {
-    if (!base.every(z=>combined[z])) throw new Error('基础层不完整，请选择六层基础包');
+    if (!base.every(z=>combined[z])) throw new Error('基础层不完整，请选择完整基础包');
   } else {
-    if (!atlasAvailable) throw new Error('请先安装六层基础包');
+    if (!atlasAvailable) throw new Error('请先安装完整基础包');
     if (localAtlas) combined=Object.assign(localAtlas.slice(),combined);
   }
   return combined;

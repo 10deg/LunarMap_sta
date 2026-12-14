@@ -49,9 +49,9 @@ def packed_levels(path):
             raise ValueError('Short map')
         f.seek(size - 22)
         magic, disk, start, count, total, length, directory, comment = struct.unpack('<4s4H2IH', f.read(22))
-        if (magic != b'PK\x05\x06' or disk or start or count not in (6, 8, 9) or total != count or comment
+        if (magic != b'PK\x05\x06' or disk or start or not 6 <= count <= 9 or total != count or comment
                 or length > 65536 or directory + length != size - 22):
-            raise ValueError('Expected six, eight or nine stored levels')
+            raise ValueError('Expected six to nine stored levels')
         reader = TileReader(path)
         pos = 0
         entry = directory

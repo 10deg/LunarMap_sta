@@ -15,7 +15,7 @@ LunarMap static 是基于 [Tsukikage 月面地图服务](https://github.com/10de
 
 ## 内置全月图
 
-基础图包由 [SLDEM2015](https://imbrium.mit.edu/DATA/SLDEM2015/) 与极区 LOLA 高程数据生成，采用 [NASA SVS CGI Moon Kit](https://svs.gsfc.nasa.gov/4720) 的月面色彩资料调色。感谢 NASA、GSFC、MIT、JAXA/SELENE 及 LRO 团队。随程序提供的是固定光向晕渲的前六层图块，不含原始高程数据。
+基础图包由 [SLDEM2015](https://imbrium.mit.edu/DATA/SLDEM2015/) 与极区 LOLA 高程数据生成，采用 [NASA SVS CGI Moon Kit](https://svs.gsfc.nasa.gov/4720) 的月面色彩资料调色。感谢 NASA、GSFC、MIT、JAXA/SELENE 及 LRO 团队。随程序提供的是固定光向晕渲的前七层图块，不含原始高程数据。
 
 ## 星历与运行环境
 
