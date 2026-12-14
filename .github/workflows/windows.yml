@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   release:
-    if: github.repository == '10deg/LunarMap_sta' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Publish Windows package from v0.3.0')
+    if: github.repository == '10deg/LunarMap_sta' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Publish Windows package from v0.3.1')
     runs-on: windows-2022
     timeout-minutes: 20
     permissions:
@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: refs/tags/v0.3.0
+          ref: refs/tags/v0.3.1
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -26,9 +26,14 @@ jobs:
           python -m pip install ziglang==0.14.1
           $zig = python -c "import ziglang,pathlib; print(pathlib.Path(ziglang.__file__).parent/'zig.exe')"
           python -B packaging/windows.py --zig "$zig"
-      - name: Verify clean startup without maps
+      - name: Verify bundled overview and no user maps
         run: |
-          Expand-Archive dist/LunarMapStatic-0.3.0-Windows-x64.zip -DestinationPath check
+          Expand-Archive dist/LunarMapStatic-0.3.1-Windows-x64.zip -DestinationPath check
+          foreach ($line in Get-Content SHA256SUMS) {
+            $expected, $relative = $line -split '\s+', 2
+            $actual = (Get-FileHash "check/LunarMapStatic/$relative" -Algorithm SHA256).Hash
+            if ($actual -ne $expected) { throw "Unexpected data in package: $relative" }
+          }
           $app = Start-Process -FilePath "$PWD/check/LunarMapStatic/LunarMapStatic.exe" -ArgumentList '--no-browser','--port','18794' -PassThru
           try {
             for ($i=0; $i -lt 45; $i++) {
@@ -38,7 +43,9 @@ jobs:
                 break
               } catch { Start-Sleep 1 }
             }
-            if ($health.version -ne '0.3.0' -or $health.feature_count -ne 10612 -or $health.levels.Count -or $health.plates.Count) { throw 'Unexpected health check' }
+            if ($health.version -ne '0.3.1' -or $health.feature_count -ne 10612 -or ($health.levels -join ',') -ne '0,1,2,3,4,5' -or $health.size[0] -ne 16384 -or $health.plates.Count) { throw 'Unexpected health check' }
+            $obs = Invoke-RestMethod 'http://127.0.0.1:18794/api/map/observer?when=2050-12-31T12:00:00Z&lat=30&lon=120'
+            if ($obs.moon.distance_km -lt 300000) { throw 'Ephemeris check failed' }
           } finally {
             if (!$app.HasExited) { Stop-Process -Id $app.Id }
           }
@@ -46,16 +53,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $file = 'dist/LunarMapStatic-0.3.0-Windows-x64.zip'
+          $file = 'dist/LunarMapStatic-0.3.1-Windows-x64.zip'
           $digest = (Get-FileHash $file -Algorithm SHA256).Hash.ToLower()
           $notes = @"
-          LunarMap static 是基于 [Tsukikage](https://github.com/10deg/Tsukikage) 月面地图服务的衍生项目。
+          **解压后直接运行 LunarMapStatic.exe 即可离线浏览全月。** 支持 Windows x64，无需安装 Python，程序未签名。
 
-          下载并解压下方的 Windows x64 便携包，将 [LROC 官方 TIFF 原图](https://github.com/10deg/LunarMap_sta/blob/v0.3.0/README.md#底图下载与选择) 放入 LunarMapStatic.exe 同级的 kernels 文件夹，再运行程序。无需安装 Python。程序未签名。
+          - 内置第 1–6 层全月底图（16,384 × 8,192），支持等距圆柱与墨卡托。
+          - 内置 9.82 MB 的日地月裁剪星历，观测时间支持 2000–2050 年。
+          - 第 7–9 层未随版本发布。已有扩展层的用户可任选文件放入 kernels，程序自动跳过缺失层。
 
-          支持自动识别 LROC 正面影像、地貌搜索和标注、月球观测信息、球面测量及 PNG 导出。适配 720P 屏幕。程序包不含底图，本次不提供 SLDEM 下载。
+          从 0.3.0 升级时请保留新版星历，只迁移自备底图。详见 [安装说明与可选 LROC 影像](https://github.com/10deg/LunarMap_sta/blob/v0.3.1/README.md)。
 
           Windows ZIP SHA-256
           $digest
           "@
-          gh release create v0.3.0 $file --verify-tag --title 'LunarMap static 0.3.0' --notes "$notes"
+          gh release create v0.3.1 $file --verify-tag --title 'LunarMap static 0.3.1' --notes "$notes"

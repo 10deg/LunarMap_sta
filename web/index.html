@@ -17,7 +17,7 @@
     <div class="brand moon-bar" title="LunarMap static">
       <img class="moon-mark" src="/static/tsukikage-logo.png" alt="">
       <h1>LunarMap static</h1>
-      <span class="map-version" id="map-version">0.3.0</span>
+      <span class="map-version" id="map-version">0.3.1</span>
       <button class="map-icon-button ghost" type="button" id="map-layout-reset" title="恢复默认工作区布局" aria-label="恢复默认工作区布局">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM8 5v14m8-14v14"/></svg>
       </button>
@@ -58,7 +58,7 @@
         </div>
         <div class="grid2 map-observer-time">
           <label>观测时间 <span class="en">Date and time</span>
-            <input id="light-when" type="datetime-local" step="60">
+            <input id="light-when" type="datetime-local" min="2000-01-01T00:00" max="2050-12-31T23:59" title="观测时间支持 2000–2050 年" step="60">
           </label>
         </div>
         <div class="row time-nudge" id="light-nudges" role="group" aria-label="时间步长">
@@ -101,8 +101,8 @@
           </select>
         </label>
         <div class="lroc-controls">
-          <button type="button" id="base-rescan" title="按文件内容识别 kernels 文件夹中的九层全月图和正射 LROC TIFF。启动时自动扫描。">重新扫描</button>
-          <button type="button" id="lroc-import" title="仅本次打开一张 LROC TIFF、一个全月图 .lmap / 旧 ZIP 或九个分层文件。下次自动加载请将原文件放在 kernels 文件夹。">临时导入</button>
+          <button type="button" id="base-rescan" title="按文件内容识别 kernels 文件夹中的全月基础包、独立高分辨率层和正射 LROC TIFF。启动时自动扫描。">重新扫描</button>
+          <button type="button" id="lroc-import" title="仅本次打开一张 LROC TIFF、全月图 .lmap / 旧 ZIP 或一个至多个 .atlas 扩展层。下次自动加载请将原文件放在 kernels 文件夹。">临时导入</button>
           <a href="https://data.lroc.im-ldi.com/lroc/view_rdr_product/WAC_ROI_NEARSIDE_DAWN_O000N0000_100M" target="_blank" rel="noopener noreferrer" title="LROC WAC Nearside Dawn 100M">图源 ↗</a>
           <input id="lroc-file" type="file" multiple hidden>
         </div>
@@ -124,7 +124,7 @@
         <dl class="facts static-facts">
           <dt>尺寸</dt><dd id="image-size" title="SLDEM2015 + LOLA，固定西向 12° 地形晕渲">184320 × 92160</dd>
           <dt id="sample-title">赤道采样</dt><dd id="image-sampling">59.2 m/px</dd>
-          <dt>星历</dt><dd>DE440s</dd>
+          <dt>星历</dt><dd title="DE440s 日地月裁剪版">2000–2050</dd>
           <dt>地貌</dt><dd id="fact-features">—</dd>
         </dl>
       </div>

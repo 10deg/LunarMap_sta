@@ -41,7 +41,7 @@ class TileReader:
 
 
 def packed_levels(path):
-    """Read the bounded ZIP32 directory and nine stored LMN1 ranges; never extract."""
+    """Read the bounded ZIP32 directory and stored LMN1 ranges; never extract."""
     levels = {}
     size = path.stat().st_size
     with path.open('rb') as f:
@@ -49,13 +49,13 @@ def packed_levels(path):
             raise ValueError('Short map')
         f.seek(size - 22)
         magic, disk, start, count, total, length, directory, comment = struct.unpack('<4s4H2IH', f.read(22))
-        if (magic != b'PK\x05\x06' or disk or start or count != 9 or total != 9 or comment
+        if (magic != b'PK\x05\x06' or disk or start or count not in (6, 8, 9) or total != count or comment
                 or length > 65536 or directory + length != size - 22):
-            raise ValueError('Expected nine stored levels')
+            raise ValueError('Expected six, eight or nine stored levels')
         reader = TileReader(path)
         pos = 0
         entry = directory
-        for _ in range(9):
+        for _ in range(count):
             f.seek(entry)
             central = f.read(46)
             if (len(central) != 46 or central[:4] != b'PK\x01\x02'
@@ -74,18 +74,25 @@ def packed_levels(path):
             if raw != stored or raw < 16 or pos > directory:
                 raise ValueError('Invalid level bounds')
             f.seek(base)
-            z = identify(f.read(16))
+            header = f.read(16)
+            # The lite package ends at z7. Standalone and legacy levels keep their original grids.
+            wide = count == 8 and header == struct.pack('<4sIII', b'LMN1', 256, 128, 304)
+            z = 7 if wide else identify(header)
+            if z >= count:
+                raise ValueError('Missing intermediate level')
             if z in levels:
                 raise ValueError('Duplicate map level')
-            levels[z] = Level(path, z, base=base, length=raw, reader=reader)
+            levels[z] = Level(path, z, base=base, length=raw, reader=reader, wide=wide)
         if pos != directory or entry != size - 22:
             raise ValueError('Invalid directory size')
     return dict(sorted(levels.items()))
 
 
 class Level:
-    def __init__(self, source, z, *, base=0, length=None, reader=None):
+    def __init__(self, source, z, *, base=0, length=None, reader=None, wide=False):
         self.cols, self.rows, self.px = grid(z)
+        if wide and z == 7:
+            self.px = 304
         self.path = Path(source)
         self.reader = reader or TileReader(self.path)
         self.base = base
@@ -97,7 +104,7 @@ class Level:
             raise ValueError('Short level')
         with self.path.open('rb') as f:
             f.seek(base)
-            if identify(f.read(16)) != z:
+            if f.read(16) != struct.pack('<4sIII', b'LMN1', self.cols, self.rows, self.px):
                 raise ValueError(f'Invalid header: {self.path}')
             offsets = array('Q')
             offsets.fromfile(f,n)

@@ -15,7 +15,7 @@ if not getattr(sys,'frozen',False):
 from basemaps import Basemaps
 from service import MapService
 
-VERSION = '0.3.0'
+VERSION = '0.3.1'
 MIME = {'map.js':'text/javascript; charset=utf-8', 'map.css':'text/css',
         'moon-ui.css':'text/css', 'tsukikage-logo.png':'image/png', 'index.html':'text/html; charset=utf-8'}
 
@@ -92,7 +92,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_data(maps.levels[z].tile(x,y),'image/avif')
         if path == '/api/map/health':
             return self.answer({'version':VERSION,'feature_count':len(service.rows),
-                                'size':[184320,92160] if maps.levels else None,**maps.info()})
+                                'size':None,**maps.info()})
         if path == '/api/map/layers':
             return self.answer(service.layers)
         if path == '/api/map/features':

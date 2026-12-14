@@ -11,9 +11,13 @@ LunarMap static 是基于 [Tsukikage 月面地图服务](https://github.com/10de
 
 ## 外部影像
 
-用户可从 NASA、GSFC 和 Arizona State University 的 LROC 团队下载 [WAC Nearside Dawn 100M](https://data.lroc.im-ldi.com/lroc/view_rdr_product/WAC_ROI_NEARSIDE_DAWN_O000N0000_100M) 或 [2011 年 Nearside Spectacular!](https://lroc.im-ldi.com/images/293)。程序读取用户提供的原始 TIFF 并按正射投影叠加标注。发行包不包含底图。
+用户可从 NASA、GSFC 和 Arizona State University 的 LROC 团队下载 [WAC Nearside Dawn 100M](https://data.lroc.im-ldi.com/lroc/view_rdr_product/WAC_ROI_NEARSIDE_DAWN_O000N0000_100M) 或 [2011 年 Nearside Spectacular!](https://lroc.im-ldi.com/images/293)。程序读取用户提供的原始 TIFF 并按正射投影叠加标注。LROC 原图由用户提供。
+
+## 内置全月图
+
+基础图包由 [SLDEM2015](https://imbrium.mit.edu/DATA/SLDEM2015/) 与极区 LOLA 高程数据生成，采用 [NASA SVS CGI Moon Kit](https://svs.gsfc.nasa.gov/4720) 的月面色彩资料调色。感谢 NASA、GSFC、MIT、JAXA/SELENE 及 LRO 团队。随程序提供的是固定光向晕渲的前六层图块，不含原始高程数据。
 
 ## 星历与运行环境
 
-- [NASA/JPL NAIF](https://naif.jpl.nasa.gov/pub/naif/generic_kernels/) 的 SPICE 工具及星历内核用于计算月球位置、月相和观测几何，随程序提供的文件列于 [SHA256SUMS](SHA256SUMS)。
+- [NASA/JPL NAIF](https://naif.jpl.nasa.gov/pub/naif/generic_kernels/) 的 SPICE 工具及星历内核用于计算月球位置、月相和观测几何，DE440s 日地月轨道和月球姿态文件为项目裁剪的子集，保留原始系数。随程序提供的文件列于 [SHA256SUMS](SHA256SUMS)。
 - Windows 便携版使用 [CPython](https://www.python.org/)、[NumPy](https://numpy.org/) 和 [SpiceyPy](https://github.com/AndrewAnnex/SpiceyPy)。相关许可见 [licenses](licenses/)。

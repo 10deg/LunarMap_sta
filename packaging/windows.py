@@ -1,5 +1,5 @@
 """Build the portable x64 edition using the CPython embedded distribution.
-Use Zig 0.14.1 as the cross compiler. No local basemap is bundled.
+Use Zig 0.14.1 as the cross compiler. Only the verified six-level base map is bundled.
 """
 import argparse
 import hashlib
@@ -12,12 +12,16 @@ import urllib.request
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-KERNELS = ('de440s.bsp', 'earth_latest_high_prec.bpc', 'gm_de440.tpc',
+BASE = 'SLDEM-base.lmap'
+BASE_HASH = '79dcbcda21106e6eb5aad17c42bc7f1bf64ecbda509320d79bc9013b35dfe5ef'
+KERNELS = (BASE, 'de440s.bsp', 'earth_latest_high_prec.bpc', 'gm_de440.tpc',
            'moon_de440_220930.tf', 'moon_pa_de440_200625.bpc', 'naif0012.tls', 'pck00011.tpc')
 WEB = ('index.html', 'map.js', 'map.css', 'moon-ui.css', 'tsukikage-logo.png')
 
 
 def assets():
+    if hashlib.sha256((ROOT/'kernels'/BASE).read_bytes()).hexdigest()!=BASE_HASH:
+        raise ValueError('Wrong base map: expected original levels z0 to z5')
     yield from (Path('kernels')/name for name in KERNELS)
     yield from (Path('web')/name for name in WEB)
     yield Path('data/catalog.json.gz')
@@ -72,6 +76,8 @@ def assemble(folder, cache, zig):
     if {p.name for p in (folder/'kernels').iterdir()}!=set(KERNELS):
         raise ValueError('Unexpected kernels content')
     for p in folder.rglob('*'):
+        if p == folder/'kernels'/BASE:
+            continue
         if p.suffix.lower() in ('.lmap','.atlas','.tiff','.tif','.img','.dem') or p.is_symlink():
             raise ValueError('Unexpected file: '+str(p))
     for p in (runtime/'python313.dll',runtime/'spiceypy/utils/cspice.dll',folder/'LunarMapStatic.exe'):
@@ -86,7 +92,7 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument('--zig',default='zig')
     p.add_argument('--cache',type=Path)
-    p.add_argument('--out',type=Path,default=ROOT/'dist/LunarMapStatic-0.3.0-Windows-x64.zip')
+    p.add_argument('--out',type=Path,default=ROOT/'dist/LunarMapStatic-0.3.1-Windows-x64.zip')
     args=p.parse_args()
     dest=args.out.resolve()
     dest.parent.mkdir(parents=True,exist_ok=True)

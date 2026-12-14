@@ -28,3 +28,4 @@ __pycache__/
 !/kernels/naif0012.tls
 !/kernels/pck00011.tpc
 /tools/
+!/kernels/SLDEM-base.lmap

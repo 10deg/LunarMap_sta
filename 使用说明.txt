@@ -1,12 +1,13 @@
-﻿LunarMap static 0.3.0 · Windows x64 便携版
+﻿LunarMap static 0.3.1 · Windows x64 便携版
 
-请解压整个程序包。此包不含底图。运行 LunarMapStatic.exe，程序会打开本机浏览器。
-底图请放到与 LunarMapStatic.exe 同级的 kernels 文件夹。原有的七个星历文件需保留。
-支持任选一种底图，也可以同时放入多种。
+星历为 9.82 MB 的日地月裁剪版，支持 2000–2050 年。
+请解压整个程序包，运行 LunarMapStatic.exe。浏览器自动打开内置全月图。
+保留 kernels 中的七个星历文件与 SLDEM-base.lmap（第 1–6 层，旧编号 z0–z5）。
+可选的第 7、8、9 层分别为 z6.atlas、z7.atlas、z8.atlas。由用户提供，任选其一或任意组合放入 kernels。
+程序跳过缺失层。推荐加装 z6 和 z7，连同基础图共约 143.34 MB。全月图支持等距圆柱、墨卡托。
 
 本项目衍生自 Tsukikage 的月面地图服务 https://github.com/10deg/Tsukikage
-程序发布页 https://github.com/10deg/LunarMap_sta/releases/tag/v0.3.0
-本项目不提供 SLDEM 底图下载。已有的全月图仍可使用。
+下列 LROC 影像可选，直接将原图放入 kernels。
 LROC 金字塔版    34748 × 34748，1.51 GiB，九级缩放，低配置电脑推荐。
 LROC 普通版      34748 × 34748，1.12 GiB。盘心同为 100 m/px，节省空间，缩小时计算量更大。
 LROC 2011 版     24000 × 24000，549 MiB。约 144.8 m/px，低角度光照，适合看整幅月盘。

@@ -578,8 +578,8 @@ async function loadTile(entry) {
       return;
     }
     let blob;
-    if (localAtlas) {
-      const [z,x,y]=entry.key.split('/').map(Number);
+    const [z,x,y]=entry.key.split('/').map(Number);
+    if (localAtlas?.[z]) {
       const level=localAtlas[z], i=y*level.cols+x;
       blob=level.file.slice(level.offsets[i],level.offsets[i+1],'image/avif');
     } else {
@@ -652,7 +652,9 @@ function drawTiles() {
   // direction. Limit extra Mercator sampling near the poles.
   const stretch=mercator() ? Math.min(2,1/Math.cos(state.centerLat*RAD)) : 1;
   const demand=ppd()*360*rasterRatio()*stretch;
-  const z=clamp(Math.ceil(Math.log2(demand/512)-1e-10),0,MAX_ZOOM);
+  const index=atlasLevels.findIndex(level=>atlasWidths[level]>=demand-1e-6);
+  const z=index<0 ? atlasMaxLevel : atlasLevels[index];
+  const parent=atlasLevels[atlasLevels.indexOf(z)-1];
   const rows=2**Math.min(z,7), cols=2*rows;
   const size=360*ppd()/cols;
   const origin=state.width/2-(state.centerLon+180)*ppd();
@@ -673,15 +675,16 @@ function drawTiles() {
   for (const {x,y,band,left,right} of visible) {
     let entry=tileEntry(z,x,y), span=1;
     if (!entry.ready) {
-      for (let a=z-1;a>=0;a--) {
-        span=2**(Math.min(z,7)-a);
+      for (let i=atlasLevels.indexOf(z)-1;i>=0;i--) {
+        const a=atlasLevels[i];
+        span=2**(Math.min(z,7)-Math.min(a,7));
         const key=tileKey(a,Math.floor(x/span),Math.floor(y/span));
         const cached=state.tiles.get(key);
         if (cached?.ready) { entry=cached; break; }
       }
-      if (!entry.ready && z>0) {
-        const parent=z===8 ? 1 : 2;
-        tileEntry(z-1,Math.floor(x/parent),Math.floor(y/parent));
+      if (!entry.ready && parent!==undefined) {
+        const factor=2**(Math.min(z,7)-Math.min(parent,7));
+        tileEntry(parent,Math.floor(x/factor),Math.floor(y/factor));
       }
     }
     if (!entry.ready) continue;
@@ -989,6 +992,24 @@ function changeMap(mode) {
 const availablePlates=new Map();
 let localAtlas=null;
 let atlasAvailable=false;
+let atlasMaxLevel=0, atlasWidth=0, atlasLevels=[], atlasWidths={};
+let installedWidths={};
+
+function configureAtlas(info) {
+  if (info) {
+    installedWidths={};
+    for (const z of info.levels || []) {
+      installedWidths[z]=info.widths?.[z] ?? (z===info.levels.at(-1) ? info.size[0] : 512*2**z);
+    }
+  }
+  // Imported packs replace the current map. A loose extension augments it.
+  atlasWidths=localAtlas?.[0] ? {} : {...installedWidths};
+  localAtlas?.forEach((level,z)=>{atlasWidths[z]=level.width});
+  atlasLevels=Object.keys(atlasWidths).map(Number).sort((a,b)=>a-b);
+  atlasAvailable=atlasLevels.includes(0);
+  atlasMaxLevel=atlasLevels.at(-1) ?? 0;
+  atlasWidth=atlasWidths[atlasMaxLevel] || 0;
+}
 let scanIssues=[];
 
 function describeBase() {
@@ -1007,10 +1028,10 @@ function describeBase() {
   $('basemap').disabled=empty;
   $('projection').disabled=disc || empty;
   $('export-map').disabled=empty;
-  $('image-size').textContent=empty?'—':disc ? plate.size+' × '+plate.size : '184320 × 92160';
+  $('image-size').textContent=empty?'—':disc ? plate.size+' × '+plate.size : atlasWidth+' × '+atlasWidth/2;
   $('image-size').title=disc ? 'LROC WAC · NASA/GSFC/Arizona State University' : 'SLDEM2015 + LOLA，固定西向 12° 地形晕渲';
   $('sample-title').textContent=disc ? '盘心采样' : '赤道采样';
-  $('image-sampling').textContent=empty?'—':disc ? (3474800/plate.size).toFixed(1)+' m/px' : '59.2 m/px';
+  $('image-sampling').textContent=empty?'—':disc ? (3474800/plate.size).toFixed(1)+' m/px' : (2*Math.PI*1737400/atlasWidth).toFixed(1)+' m/px';
   $('source-label').textContent=empty?'—':disc ? 'LROC WAC · NASA/GSFC/ASU · DE440s' : 'SLDEM2015 + LOLA · DE440s';
 }
 
@@ -1051,7 +1072,7 @@ function installSources(info,rescan=false) {
   }
   if (temporary) availablePlates.set('lroc',temporary);
   scanIssues=info.issues || [];
-  atlasAvailable=Boolean(localAtlas || info.levels?.length===9);
+  configureAtlas(info);
   if (rescan) for (const entry of state.tiles.values()) discardTile(entry);
   listChoices();
   const first=availablePlates.keys().next().value;
@@ -1074,13 +1095,14 @@ async function packedAtlas(file) {
   const read=async (offset,n)=>new DataView(await filePart(file,offset,n));
   const bad=()=>{throw new Error('全月图需要完整的 .lmap 或原版无压缩 ZIP')};
   const end=await read(file.size-22,22);
+  const count=end.getUint16(10,true);
   const directory=end.getUint32(16,true), length=end.getUint32(12,true);
   if (end.getUint32(0,true)!==0x06054b50 || end.getUint32(4,true) ||
-      end.getUint16(8,true)!==9 || end.getUint16(10,true)!==9 || end.getUint16(20,true) ||
+      end.getUint16(8,true)!==count || ![6,8,9].includes(count) || end.getUint16(20,true) ||
       length>65536 || directory+length!==file.size-22) bad();
   const table=await read(directory,length), parts=[];
   let pos=0, entry=0;
-  for (let i=0;i<9;i++) {
+  for (let i=0;i<count;i++) {
     if (entry+46>length || table.getUint32(entry,true)!==0x02014b50 ||
         table.getUint32(entry+42,true)!==pos) bad();
     const h=await read(pos,30);
@@ -1099,15 +1121,15 @@ async function packedAtlas(file) {
   return parts;
 }
 
-async function openAtlas(files) {
+async function openAtlas(files,packed=false) {
   const levels=[];
-  if (files.length!==9) throw new Error('请选择一个 .lmap 或九个分层文件');
+  if (files.length>9) throw new Error('全月图最多九层');
   for (const file of files) {
     const h=new DataView(await filePart(file,0,16));
     const cols=h.getUint32(4,true),rows=h.getUint32(8,true),px=h.getUint32(12,true);
     const z=px===720&&rows===128 ? 8 : Math.log2(rows);
-    if (h.getUint32(0,true)!==0x314e4d4c || !Number.isInteger(z) || z<0 || z>8 ||
-        cols!==2*rows || rows!==2**Math.min(z,7) || px!==(z===8?720:256))
+    if (h.getUint32(0,true)!==0x314e4d4c || !Number.isInteger(z) || z<0 || z>8 || (packed && z>=files.length) ||
+        cols!==2*rows || rows!==2**Math.min(z,7) || (px!==(z===8?720:256) && !(packed && files.length===8 && z===7 && px===304)))
       throw new Error(file.name+' 图包头无效');
     if (levels[z]) throw new Error('全月图重复层 z'+z);
     const n=rows*cols+1, length=16+8*n;
@@ -1124,9 +1146,29 @@ async function openAtlas(files) {
       if (offsets[i+1]-offsets[i]<12 || new TextDecoder().decode(await filePart(file,offsets[i]+4,8))!=='ftypavif')
         throw new Error(file.name+' 图块格式无效');
     }
-    levels[z]={file,cols,offsets};
+    levels[z]={file,cols,offsets,width:cols*px};
   }
   return levels;
+}
+
+async function importLevels(files) {
+  let combined=[];
+  for (const file of files) {
+    const magic=new DataView(await filePart(file,0,4)).getUint32(0,true);
+    const items=magic===0x04034b50 ? await openAtlas(await packedAtlas(file),true) : await openAtlas([file]);
+    items.forEach((level,z)=>{
+      if (combined[z]) throw new Error('全月图重复层 z'+z);
+      combined[z]=level;
+    });
+  }
+  const base=[0,1,2,3,4,5];
+  if (base.some(z=>combined[z])) {
+    if (!base.every(z=>combined[z])) throw new Error('基础层不完整，请选择六层基础包');
+  } else {
+    if (!atlasAvailable) throw new Error('请先安装六层基础包');
+    if (localAtlas) combined=Object.assign(localAtlas.slice(),combined);
+  }
+  return combined;
 }
 
 function wireBases() {
@@ -1161,10 +1203,10 @@ function wireBases() {
     run(async()=>{
       const magic=new DataView(await filePart(files[0],0,4)).getUint32(0,true);
       if (magic===0x04034b50 || magic===0x314e4d4c || files.length>1) {
-        const atlas=await openAtlas(files.length===1 ? await packedAtlas(files[0]) : files);
+        const atlas=await importLevels(files);
         for (const entry of state.tiles.values()) if (!entry.plate) discardTile(entry);
         localAtlas=atlas;
-        atlasAvailable=true;
+        configureAtlas();
         listChoices();
         chooseBase('sldem');
         return;
@@ -1358,6 +1400,13 @@ function drawLightingOverlay() {
 let observationRequest = 0;
 async function loadLighting() {
   const request = ++observationRequest;
+  const validity = $('light-when').validity;
+  if (validity.rangeOverflow || validity.rangeUnderflow) {
+    state.lighting = null;
+    document.querySelectorAll('[id^="mi-map-"]').forEach(node => node.textContent = '—');
+    render();
+    throw new Error('观测时间支持 2000–2050 年');
+  }
   const params = new URLSearchParams();
   const when = lightingWhen();
   if (when) params.set('when', when);
@@ -4512,6 +4561,10 @@ function nudgeLighting(step) {
       : match[3] === 'd' ? 86400 : 604800;
   const delta = Number(match[2]) * (match[1] === '-' ? -1 : 1) * unit * 1000;
   const local = new Date(Date.parse(when) + delta + lightZoneOffset() * 3600 * 1000);
+  if (local.getUTCFullYear()<2000 || local.getUTCFullYear()>2050) {
+    setStatus('观测时间支持 2000–2050 年');
+    return;
+  }
   const pad = (n) => String(n).padStart(2, '0');
   $('light-when').value = `${local.getUTCFullYear()}-`
     + `${pad(local.getUTCMonth() + 1)}-${pad(local.getUTCDate())}`

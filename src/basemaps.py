@@ -187,8 +187,9 @@ class Basemaps:
                     else:
                         grids[z] = level
                 elif header[:4] == b'PK\x03\x04':
-                    if not self.levels or p.suffix.lower()=='.lmap':
-                        self.levels = packed_levels(p)
+                    candidate = packed_levels(p)
+                    if not self.levels or (len(candidate), candidate[max(candidate)].px) > (len(self.levels), self.levels[max(self.levels)].px):
+                        self.levels = candidate
                 elif header[:4] in (b'II*\x00', b'MM\x00*'):
                     plate = Plate(p)
                     self.plates.setdefault(plate.id,plate)
@@ -196,15 +197,25 @@ class Basemaps:
                     self.issues.append(p.name+' 文件头无效')
             except (OSError,EOFError,ValueError,IndexError,KeyError,struct.error,OverflowError):
                 self.issues.append(p.name+' 无效或版本不受支持')
+        # All six overview levels must be present. Each higher level is independent.
+        # Packaged tiles take precedence over loose duplicates.
+        gaps = conflicts.difference(self.levels)
+        if gaps:
+            self.issues.append('全月图重复层 '+', '.join(f'z{z}' for z in sorted(gaps)))
+        for z, level in sorted(grids.items()):
+            if z not in conflicts:
+                self.levels.setdefault(z, level)
         if self.levels:
-            return
-        if conflicts:
-            self.issues.append('全月图重复层 '+', '.join('z'+str(z) for z in sorted(conflicts)))
-        elif len(grids)==9:
-            self.levels = dict(sorted(grids.items()))
-        elif grids:
-            self.issues.append('全月图缺少 '+', '.join(f'z{z}' for z in range(9) if z not in grids))
+            missing = [f'z{z}' for z in range(6) if z not in self.levels]
+            if missing:
+                self.issues.append('全月图缺少基础层 '+', '.join(missing))
+                self.levels.clear()
 
     def info(self):
         ordered = sorted(self.plates.values(),key=lambda p:(-p.size,not p.tiled,p.path.name))
-        return dict(levels=list(self.levels),plates=[p.info() for p in ordered],issues=self.issues)
+        result = dict(levels=list(self.levels),plates=[p.info() for p in ordered],issues=self.issues)
+        if self.levels:
+            top = self.levels[max(self.levels)]
+            result['widths'] = {z: l.cols*l.px for z,l in self.levels.items()}
+            result['size'] = [top.cols * top.px, top.rows * top.px]
+        return result
