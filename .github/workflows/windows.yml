@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   release:
-    if: github.repository == '10deg/LunarMap_sta' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Publish Windows package from v0.3.4')
+    if: github.repository == '10deg/LunarMap_sta' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Publish Windows package from v0.3.5')
     runs-on: windows-2022
     timeout-minutes: 20
     permissions:
@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: refs/tags/v0.3.4
+          ref: refs/tags/v0.3.5
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -34,7 +34,7 @@ jobs:
           from zipfile import ZipFile
 
           root = Path("check/LunarMapStatic")
-          with ZipFile("dist/LunarMapStatic-0.3.4-Windows-x64.zip") as package:
+          with ZipFile("dist/LunarMapStatic-0.3.5-Windows-x64.zip") as package:
               assert len(package.namelist()) == 66
               package.extractall(root.parent)
           with ZipFile(root / "_internal/app.zip") as app:
@@ -56,11 +56,12 @@ jobs:
                 break
               } catch { Start-Sleep 1 }
             }
-            if ($health.version -ne '0.3.4' -or $health.feature_count -ne 10561 -or ($health.levels -join ',') -ne '0,1,2,3,4,5,6' -or $health.size[0] -ne 32768 -or $health.size[1] -ne 16384 -or $health.plates.Count) { throw 'Unexpected health check' }
+            if ($health.version -ne '0.3.5' -or $health.feature_count -ne 10561 -or ($health.levels -join ',') -ne '0,1,2,3,4,5,6' -or $health.size[0] -ne 32768 -or $health.size[1] -ne 16384 -or $health.plates.Count) { throw 'Unexpected health check' }
+            if ($health.wac.Count -ne 8 -or $health.wac.code -notcontains '100M' -or $health.wac.code -notcontains '004P') { throw 'Unexpected LROC catalogue' }
             $layers = Invoke-RestMethod http://127.0.0.1:18794/api/map/layers
             if ($layers.feature_classes -contains 'libration') { throw 'Unexpected libration targets' }
             $page = Invoke-WebRequest http://127.0.0.1:18794/
-            if ($page.Content -notmatch 'id="map-version">0\.3\.4<') { throw 'Unexpected packaged page' }
+            if ($page.Content -notmatch 'id="map-version">0\.3\.5<') { throw 'Unexpected packaged page' }
             $hits = Invoke-RestMethod 'http://127.0.0.1:18794/api/map/search?q=Copernicus'
             $id = $hits.results[0].family_id
             $family = Invoke-RestMethod "http://127.0.0.1:18794/api/map/crater-family?id=$id"
@@ -74,20 +75,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $file = 'dist/LunarMapStatic-0.3.4-Windows-x64.zip'
+          $file = 'dist/LunarMapStatic-0.3.5-Windows-x64.zip'
           $digest = (Get-FileHash $file -Algorithm SHA256).Hash.ToLower()
           $notes = @"
           **Windows x64 便携版** · 将下载的 ZIP 解压到新文件夹，双击 LunarMapStatic.exe。保留 _internal 中的两个 ZIP 原样。无需安装 Python，程序未签名。
 
-          - 选中主坑或卫星坑，点击「高亮相关地貌」可临时补齐视野内的同组环形坑。单击底图空白处可取消选中和高亮。
-          - 底图与投影双向切换。导入 LROC 后，选择正射投影可直接切换到月球正面图。
-          - 双击缩放倍率，按最高可用底图的原始像素显示，适配高分屏。
-          - 修正 76 条卫星坑中文标注的字母间距，选中标题跟随显示设置更新。统一右下角按钮样式。
+          - 新增 LROC 月背正射图，正面与月背分别记住底图和视角。搜索另一面的地貌时可自动切换半球。
+          - 打开「月面显示 → 图源」选择影像，正面和月背各有八档分辨率。原始 TIFF 放入 kernels 后，程序按文件内容识别半球与分辨率。
+          - SLDEM 和 LROC 在拖动或缩放时先显示低分辨率预览，减少边缘黑块。放大超过原生分辨率后显示原像素。
+          - 优化左栏观测信息和底图按钮排版，进入全屏时提示按 Esc 退出。修复 Hadley C 中文标注重复的“坑”字。
 
           沿用部分打包方式，解压后共 66 个文件。
-          内置 z0–z6 全月底图（32,768 × 16,384）和 2000–2050 年裁剪星历。升级时只迁移自备的 z7.atlas、z8.atlas 和 LROC 原图到新版 kernels。详见[安装说明与可选影像](https://github.com/10deg/LunarMap_sta/blob/v0.3.4/README.md)。
+          内置 z0–z6 全月底图（32,768 × 16,384）和 2000–2050 年裁剪星历。升级时只迁移自备的 z7.atlas、z8.atlas 和 LROC 原图到新版 kernels。详见[安装说明与可选影像](https://github.com/10deg/LunarMap_sta/blob/v0.3.5/README.md)。
 
           Windows ZIP SHA-256
           $digest
           "@
-          gh release create v0.3.4 $file --verify-tag --title 'LunarMap static 0.3.4' --notes "$notes"
+          gh release create v0.3.5 $file --verify-tag --title 'LunarMap static 0.3.5' --notes "$notes"

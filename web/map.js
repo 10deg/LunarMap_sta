@@ -71,6 +71,13 @@ function craterish(feature) {
     && /crater\s*$/i.test(String(feature.note || ''));
 }
 
+/** Keep the brackets on a satellite's parent, but only the final 坑. */
+function chineseFeatureName(feature) {
+  const zh = String(feature.name_zh || '').trim();
+  if (!zh.startsWith('[') || !satelliteLetter(feature)) return zh;
+  return zh.replace(/^\[([^\]]+)坑\]\s*([A-Z]{1,2})坑$/, '[$1] $2坑');
+}
+
 /** Normalize 坑A, A坑 and bare A/KA using the satellite's official suffix. */
 function craterCaptionText(text, letter) {
   const name = text.trim().replace(/坑$/, '').trimEnd();
@@ -93,7 +100,7 @@ function featureName(feature) {
   }
   const letter = satelliteLetter(feature);
   if (letter && !state.satelliteFull) return letter;
-  const zh = String(feature.name_zh || '').trim();
+  const zh = chineseFeatureName(feature);
   const en = String(feature.name_en || feature.name || '').trim();
   if (state.language === 'en') return en || zh;
   let chinese = zh || en;
@@ -113,7 +120,7 @@ function featureFullName(feature) {
   if (feature.class === 'lunar100') {
     return feature.name_en || feature.name || '';
   }
-  const zh = String(feature.name_zh || '').trim();
+  const zh = chineseFeatureName(feature);
   const en = String(feature.name_en || feature.name || '').trim();
   if (state.language === 'en') return en || zh;
   if (state.language === 'both' && zh && en && zh !== en) return `${zh}·${en}`;
@@ -126,7 +133,7 @@ function searchName(feature) {
   if (feature.class === 'lunar100') {
     return feature.name_en || feature.name || '';
   }
-  const zh = String(feature.name_zh || '').trim();
+  const zh = chineseFeatureName(feature);
   const en = String(feature.name_en || '').trim();
   if (state.language === 'en') return en || zh || feature.name || '';
   if (zh && en && zh !== en) {
@@ -236,7 +243,15 @@ function wrapLon(lon) {
 
 // Both flat projections use a degree of longitude as the horizontal unit.
 const RAD = Math.PI / 180;
-const onDisc = () => state.projection === 'ortho';
+const isDiscMode = mode => mode==='ortho' || mode==='orthoFar';
+const onDisc = () => isDiscMode(state.projection);
+const discCenter = (mode=state.projection) => mode==='orthoFar' ? 180 : 0;
+const discMode = center => center===180 ? 'orthoFar' : 'ortho';
+const onHemisphere = (lon,lat,center=discCenter()) =>
+  Math.abs(wrapLon(lon-center)) <= 90 || Math.abs(lat)===90;
+const nativeDiameter = plate => 3474800/plate.scale;
+const minDiscZoom = plate => Math.min(.6,nativeDiameter(plate)/(fittedDiscDiameter()*state.dpr));
+const maxDiscZoom = plate => Math.max(4,4*nativeDiameter(plate)/fittedDiscDiameter());
 const mercator = () => state.projection === 'mercator';
 const latLimit = () => mercator() ? 85 : 90;
 const ordinate = lat => mercator()
@@ -259,13 +274,13 @@ function viewZoom() {
 
 // Fixed orthographic plate, north up. Pan the image; the centre of projection
 // never follows the pointer. Coordinates are relative to the lunar radius.
-function discPoint(lon, lat) {
-  return { x: Math.cos(lat * RAD) * Math.sin(lon * RAD), y: -Math.sin(lat * RAD) };
+function discPoint(lon, lat, center=discCenter()) {
+  return { x: Math.cos(lat*RAD) * Math.sin((lon-center)*RAD), y: -Math.sin(lat * RAD) };
 }
-function discGeo(x, y) {
+function discGeo(x, y, center=discCenter()) {
   const rho = x*x + y*y;
   if (rho > 1 + 1e-12) return null;
-  return { lon: Math.atan2(x, Math.sqrt(Math.max(0,1-rho))) / RAD,
+  return { lon: wrapLon(center+Math.atan2(x, Math.sqrt(Math.max(0,1-rho))) / RAD),
            lat: -Math.asin(clamp(y,-1,1)) / RAD };
 }
 function lonlatToScreen(lon, lat) {
@@ -273,7 +288,7 @@ function lonlatToScreen(lon, lat) {
     const p = discPoint(lon,lat), r = discRadius();
     return {x: state.width/2 + (p.x - state.disc.x)*r,
             y: state.height/2 + (p.y - state.disc.y)*r,
-            visible: Math.abs(wrapLon(lon)) <= 90 || Math.abs(lat) === 90};
+            visible: onHemisphere(lon,lat)};
   }
   return lonlatToScreenRaw(state.centerLon + wrapLon(lon-state.centerLon),lat);
 }
@@ -330,7 +345,7 @@ function zoomToNative() {
   if (!onDisc() && !atlasAvailable) return;
   endInteraction();
   if (onDisc()) {
-    state.disc.k = state.plate.size / (fittedDiscDiameter() * state.dpr);
+    state.disc.k = nativeDiameter(state.plate) / (fittedDiscDiameter() * state.dpr);
   } else {
     state.zoom = atlasMaxLevel;
     state.scale = atlasWidth / (worldSize().w * state.dpr);
@@ -358,7 +373,7 @@ function zoomBy(factor, anchor, defer) {
   const pivot = anchor || { x: state.width / 2, y: state.height / 2 };
   const geo = screenToLonLat(pivot.x, pivot.y);
   if (onDisc()) {
-    state.disc.k=clamp(state.disc.k*factor,.6,Math.max(2,4*state.plate.size/Math.min(state.width,state.height)));
+    state.disc.k=clamp(state.disc.k*factor,minDiscZoom(state.plate),maxDiscZoom(state.plate));
     recenterAfterZoom(geo,pivot);
     clampCenter();
     if (defer) renderSoon(); else render();
@@ -482,6 +497,7 @@ function render(reuseLabels = false) {
   ctx.clearRect(0, 0, state.width, state.height);
   drawBackground();
   wantedTiles.clear();
+  previewTiles.clear();
   if (onDisc()) drawPlate(); else if (atlasAvailable) drawTiles();
   syncTileRequests();
   if (state.marks.graticule) drawGraticule();
@@ -511,23 +527,26 @@ function tileKey(z, x, y) {
 }
 
 const wantedTiles = new Set();
+// Pin coarse coverage inside the same LRU budget. Keep these separate from
+// visible detail so a preview can never satisfy a full-resolution export.
+const previewTiles = new Set();
 const activeTiles = new Set();
 const MAX_TILE_REQUESTS = 4;
 
-function cacheTile(cache, key, url) {
+function cacheTile(cache, key, url, targets) {
   let entry = cache.get(key);
   if (!entry) {
     entry = {cache, key, url, controller: null, image: null, ready: false, failed: false, failures: 0};
     cache.set(key, entry);
   }
-  wantedTiles.add(entry);
+  targets.add(entry);
   return entry;
 }
 
-function tileEntry(z, x, y) {
+function tileEntry(z, x, y, targets = wantedTiles) {
   const key = tileKey(z, x, y);
-  const entry = cacheTile(state.tiles, key, '/api/map/tile/' + key + '.avif');
-  // Refresh recency only for visible tiles.
+  const entry = cacheTile(state.tiles, key, '/api/map/tile/' + key + '.avif', targets);
+  // Refresh recency for active tiles.
   state.tiles.delete(key);
   state.tiles.set(key, entry);
   return entry;
@@ -546,11 +565,11 @@ function syncTileRequests() {
   let bytes = 0;
   for (const entry of state.tiles.values()) {
     if (entry.ready) bytes += entry.bytes;
-    else if (!wantedTiles.has(entry)) discardTile(entry);
+    else if (!wantedTiles.has(entry) && !previewTiles.has(entry)) discardTile(entry);
   }
   for (const entry of state.tiles.values()) {
     if (bytes <= 32 * 1024 * 1024) break;
-    if (!wantedTiles.has(entry) && entry.ready) {
+    if (!wantedTiles.has(entry) && !previewTiles.has(entry) && entry.ready) {
       bytes -= entry.bytes;
       discardTile(entry);
     }
@@ -558,13 +577,31 @@ function syncTileRequests() {
   pumpTileRequests();
 }
 
-function pumpTileRequests() {
+function pumpTileRequests(refill = false) {
   let pending = 0;
+  // Reserve at most one slot for background coverage while detail is pending.
+  // Strip TIFFs in particular can touch many source rows for one overview.
+  let previewActive = false;
+  for (const entry of activeTiles) if (previewTiles.has(entry)) previewActive = true;
+  if (!previewActive && activeTiles.size < MAX_TILE_REQUESTS) {
+    for (const entry of previewTiles) {
+      if (!entry.ready && !entry.failed && !wantedTiles.has(entry)) {
+        loadTile(entry);
+        break;
+      }
+    }
+  }
   for (const entry of wantedTiles) {
     if (entry.ready || entry.failed || entry.cache.get(entry.key) !== entry) continue;
     pending++;
     if (!entry.controller && activeTiles.size < MAX_TILE_REQUESTS) loadTile(entry);
   }
+  for (const entry of previewTiles) {
+    if (entry.ready || entry.failed || wantedTiles.has(entry)) continue;
+    pending++;
+    if (!entry.controller && activeTiles.size < MAX_TILE_REQUESTS) loadTile(entry);
+  }
+  if (refill) return;
   state.loading = pending;
   updateLoading();
 }
@@ -618,16 +655,8 @@ async function loadTile(entry) {
     entry.controller = null;
     activeTiles.delete(entry);
     if (!signal.aborted) {
-      // Keep the local TIFF queue busy between frames. The image is only
-      // presented once per frame, even if many reads finish together.
-      if (entry.plate && entry.ready && wantedTiles.has(entry)) {
-        for (const next of wantedTiles) {
-          if (!next.ready && !next.failed && !next.controller) {
-            loadTile(next);
-            break;
-          }
-        }
-      }
+      // Refill available slots between frames. Present completed tiles together.
+      if (entry.ready && (wantedTiles.has(entry) || previewTiles.has(entry))) pumpTileRequests(true);
       renderSoon(true);
     }
   }
@@ -668,8 +697,15 @@ function drawTiles() {
   const stretch=mercator() ? Math.min(2,1/Math.cos(state.centerLat*RAD)) : 1;
   const demand=ppd()*360*rasterRatio()*stretch;
   const index=atlasLevels.findIndex(level=>atlasWidths[level]>=demand-1e-6);
-  const z=index<0 ? atlasMaxLevel : atlasLevels[index];
-  const parent=atlasLevels[atlasLevels.indexOf(z)-1];
+  const beyondNative=ppd()*360*state.dpr>atlasWidth+1e-6;
+  const z=beyondNative || index<0 ? atlasMaxLevel : atlasLevels[index];
+  // z0 and z1 cover the whole Moon (2.5 MiB decoded), even on a deep link
+  // opened directly at z8. Both are part of every supported base pack.
+  for (const level of [0,1]) {
+    for (let y=0;y<2**level;y++) for (let x=0;x<2**(level+1);x++) {
+      tileEntry(level,x,y,previewTiles);
+    }
+  }
   const rows=2**Math.min(z,7), cols=2*rows;
   const size=360*ppd()/cols;
   const origin=state.width/2-(state.centerLon+180)*ppd();
@@ -687,6 +723,7 @@ function drawTiles() {
     }
   }
   visible.sort((a,b)=>a.dist-b.dist);
+  ctx.save();
   for (const {x,y,band,left,right} of visible) {
     let entry=tileEntry(z,x,y), span=1;
     if (!entry.ready) {
@@ -697,17 +734,17 @@ function drawTiles() {
         const cached=state.tiles.get(key);
         if (cached?.ready) { entry=cached; break; }
       }
-      if (!entry.ready && parent!==undefined) {
-        const factor=2**(Math.min(z,7)-Math.min(parent,7));
-        tileEntry(parent,Math.floor(x/factor),Math.floor(y/factor));
-      }
     }
     if (!entry.ready) continue;
+    // A low-resolution placeholder can stay smooth. Never blend native
+    // samples when the user magnifies the last available layer.
+    ctx.imageSmoothingEnabled=!(beyondNative && wantedTiles.has(entry));
     const sw=entry.image.naturalWidth/span;
     for (const {a,b,start,length} of band.strips) {
       ctx.drawImage(entry.image,(x%span)*sw,((y%span)+start)*sw,sw,length*sw,left,a,right-left,b-a);
     }
   }
+  ctx.restore();
   const top=snapPixel(imageY(latLimit()));
   toneArea(0,top,state.width,snapPixel(imageY(-latLimit()))-top);
 }
@@ -735,7 +772,7 @@ async function filePart(file, offset, length) {
   return buf;
 }
 
-async function tiffDirectory(file, pos, le) {
+async function tiffDirectory(file, pos, le, primary) {
   const count=new DataView(await filePart(file,pos,2)).getUint16(0,le);
   if (count<4 || count>256) throw new Error('TIFF 目录无效');
   const table=new DataView(await filePart(file,pos+2,count*12+4));
@@ -772,8 +809,12 @@ async function tiffDirectory(file, pos, le) {
       throw new Error('图像数据不完整');
     if (!tiled && offsets[i]!==offsets[0]+i*stride*w) throw new Error('该 TIFF 的行不连续');
   }
+  const layer={w,tile,tiled,offsets,next:table.getUint32(count*12,le)};
+  if (!primary || w===24000) return layer;
+  const product=state.health.wac.find(p=>p.size===w);
+  if (!product) throw new Error('不支持此 LROC 正射图尺寸');
   const keys=values.get(34735), params=values.get(34736);
-  if (w===34748 && (!keys || !params || !values.has(33550) || !values.has(33922)))
+  if (!keys || !params || !values.has(33550) || !values.has(33922))
     throw new Error('缺少原版正射图定位信息');
   const end=keys ? 4+4*keys[3] : 0;
   if (keys && (keys.length<4 || keys[0]!==1 || keys.length<end || keys.subarray(end).some(v=>v!==0)))
@@ -786,15 +827,19 @@ async function tiffDirectory(file, pos, le) {
       throw new Error('正射定位标签无效');
     geo.set(key,v);
   }
-  if (w===34748 && (geo.get(3075)!==21 || geo.get(3088)!==0 || geo.get(3089)!==0 ||
+  const center=geo.get(3088);
+  if (geo.get(3075)!==21 || ![0,180].includes(center) || geo.get(3089)!==0 ||
       geo.get(2057)!==1737400 || geo.get(2058)!==1737400 ||
-      [3080,3081,3082,3083].some(k=>geo.has(k) && geo.get(k)!==0)))
-    throw new Error('需要中心为 0°N、0°E 的月球正面正射图');
+      [3080,3081,3082,3083].some(k=>geo.has(k) && geo.get(k)!==0))
+    throw new Error('需要月球正面或背面的 LROC 正射图');
   const scaling=values.get(33550), tie=values.get(33922);
-  if (w===34748 && (scaling[0]!==100 || scaling[1]!==100 ||
-      tie[0]!==0 || tie[1]!==0 || tie[2]!==0 || tie[3]!==-1737400 || tie[4]!==1737400))
+  const origin=Math.ceil(w/2)*product.scale;
+  if (![0,1].every(i=>Math.abs(scaling[i]-product.scale)<1e-5) ||
+      tie[0]!==0 || tie[1]!==0 || tie[2]!==0 ||
+      !(Math.abs(tie[3]+origin)<.002 && Math.abs(tie[4]-origin)<.002))
     throw new Error('LROC 地理定位参数不符');
-  return {w,tile,tiled,offsets,next:table.getUint32(count*12,le)};
+  layer.geo={center,code:product.code,scale:scaling[0],origin:-tie[3]/scaling[0]};
+  return layer;
 }
 
 // For a strip TIFF build one 1:8 overview in RAM. Read native rows in
@@ -842,14 +887,15 @@ async function openPlate(file,progress) {
   const levels=[];
   while (pos) {
     if (levels.length>=12) throw new Error('TIFF 层数异常');
-    const layer=await tiffDirectory(file,pos,le);
-    if (!levels.length && layer.w!==34748) {
-      if (layer.w!==24000 || layer.tiled || layer.next || file.size!==576024944)
+    const layer=await tiffDirectory(file,pos,le,!levels.length);
+    if (!levels.length && layer.w===24000) {
+      if (layer.tiled || layer.next || file.size!==576024944)
         throw new Error('需要 34748 或 24000 像素的 LROC 正面原图');
       const digest=await crypto.subtle.digest('SHA-256',await filePart(file,0,24898));
       if (Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('')!==
           '17b79d295b678fe15d5a097463402ddc598fc2b3c33fdd86714445cdcec3305a')
         throw new Error('旧版 LROC 定位信息不匹配');
+      layer.geo={center:0,code:'2011',scale:3474800/layer.w,origin:layer.w/2};
     }
     if (levels.length && (!levels[0].tiled || layer.w!==Math.floor(levels.at(-1).w/2) || !layer.tiled)) throw new Error('金字塔层序错误');
     levels.push(layer);
@@ -860,11 +906,12 @@ async function openPlate(file,progress) {
   if (!levels[0].tiled) {
     const preview=await createOverview(file,levels[0],progress);
     // Half-resolution tiles share 256 source rows with the native tiles.
-    levels.push({w:size/2,tile:128,offsets:levels[0].offsets,step:2},
-                preview,smallerOverview(preview));
+    // A 2x2 box at the right or bottom of an odd raster would cross a row.
+    if (size%2===0) levels.push({w:size/2,tile:128,offsets:levels[0].offsets,step:2});
+    levels.push(preview,smallerOverview(preview));
   }
   else if (levels.at(-1).w>2048) throw new Error('缺少缩略层，请使用官方 PYR.TIF');
-  return {file,size,levels,bands:new Map()};
+  return {file,size,levels,bands:new Map(),...levels[0].geo};
 }
 
 async function readPlateTile(entry,signal) {
@@ -918,14 +965,33 @@ async function readPlateTile(entry,signal) {
   return out;
 }
 
+function plateEntry(plate,layer,x,y,targets) {
+  const key='lroc/'+plate.id+'/'+layer.w+'/'+x+'/'+y;
+  const entry=cacheTile(state.tiles,key,null,targets);
+  state.tiles.delete(key);
+  state.tiles.set(key,entry);
+  if (!entry.plate) Object.assign(entry,{plate,layer,x,y});
+  return entry;
+}
+
 function drawPlate() {
   const plate=state.plate;
-  const r=discRadius(), size=2*r;
-  const left=state.width/2-(1+state.disc.x)*r;
-  const top=state.height/2-(1+state.disc.y)*r;
+  const r=discRadius(), scale=2*r/nativeDiameter(plate);
+  const size=plate.size*scale;
+  const cx=state.width/2-state.disc.x*r, cy=state.height/2-state.disc.y*r;
+  const left=cx-plate.origin*scale, top=cy-plate.origin*scale;
   let layer=plate.levels[0];
   for (const level of plate.levels) {
     if (level.w>=size*rasterRatio()-1e-7) layer=level;
+  }
+  const beyondNative=size*state.dpr>plate.size+1e-6;
+  if (beyondNative) layer=plate.levels[0];
+  // Use the TIFF pyramid or an existing downsampled strip overview. No
+  // second TIFF copy or full-size backing canvas is needed.
+  const overview=plate.levels.find(l=>l.w<=800) || plate.levels.at(-1);
+  const count=Math.ceil(overview.w/overview.tile);
+  for (let y=0;y<count;y++) for (let x=0;x<count;x++) {
+    plateEntry(plate,overview,x,y,previewTiles);
   }
   const unit=layer.tile*size/layer.w;
   const cols=Math.ceil(layer.w/layer.tile);
@@ -941,7 +1007,7 @@ function drawPlate() {
   if (plate.remote || layer.tiled || layer.gray) visible.sort((a,b)=>a.dist-b.dist);
   ctx.save();
   ctx.beginPath();
-  ctx.arc(left+r,top+r,r,0,Math.PI*2);
+  ctx.arc(cx,cy,r,0,Math.PI*2);
   ctx.clip();
   const paint=entry=>{
     const factor=size/entry.layer.w;
@@ -949,22 +1015,22 @@ function drawPlate() {
     const x0=snapPixel(left+px*factor),y0=snapPixel(top+py*factor);
     const x1=snapPixel(left+(px+entry.image.width)*factor);
     const y1=snapPixel(top+(py+entry.image.height)*factor);
+    if (x1<=0 || y1<=0 || x0>=state.width || y0>=state.height) return;
+    ctx.imageSmoothingEnabled=!(beyondNative && entry.layer===plate.levels[0]);
     ctx.drawImage(entry.image,x0,y0,x1-x0,y1-y0);
   };
   const ready=[];
   for (const {x,y} of visible) {
-    const key='lroc/'+layer.w+'/'+x+'/'+y;
-    const entry=cacheTile(state.tiles,key,null);
-    state.tiles.delete(key);
-    state.tiles.set(key,entry);
-    if (!entry.plate) Object.assign(entry,{plate,layer,x,y});
+    const entry=plateEntry(plate,layer,x,y,wantedTiles);
     if (entry.ready) ready.push(entry);
   }
-  // Cover a layer transition with already decoded neighbouring levels.
-  // Never stretch the text layer or schedule extra reads for the preview.
+  // Coarse disc first, then previously decoded neighbours, then exact detail.
   if (ready.length<visible.length) {
+    if (overview!==layer) {
+      for (const entry of previewTiles) if (entry.ready) paint(entry);
+    }
     for (const entry of state.tiles.values()) {
-      if (entry.plate===plate && entry.ready && entry.layer!==layer &&
+      if (entry.plate===plate && entry.ready && entry.layer!==layer && entry.layer!==overview &&
           entry.layer.w>=layer.w/2.01 && entry.layer.w<=layer.w*2.01) paint(entry);
     }
   }
@@ -979,15 +1045,16 @@ function clearPlateCache() {
 }
 
 function changeMap(mode) {
-  if (mode==='ortho' && !state.plate) return;
+  if (isDiscMode(mode) && !state.plate) return;
   endInteraction();
   if (!onDisc()) {
-    if (mode==='ortho' && state.hashTimer) {
+    if (isDiscMode(mode) && state.hashTimer) {
       clearTimeout(state.hashTimer);
       saveViewState();
     }
     state.flatPosition={lon:state.centerLon,lat:state.centerLat};
-  } else if (mode!=='ortho') {
+  } else if (!isDiscMode(mode)) {
+    rememberDisc();
     clearPlateCache();
     state.centerLon=state.flatPosition.lon;
     state.centerLat=state.flatPosition.lat;
@@ -1047,7 +1114,7 @@ function describeBase() {
   projection.value=state.projection;
   projection.disabled=empty;
   for (const option of projection.options) {
-    option.disabled=option.value==='ortho' ? !availablePlates.size : !atlasAvailable;
+    option.disabled=isDiscMode(option.value) ? !preferredPlateId(discCenter(option.value)) : !atlasAvailable;
   }
   for (const button of zoomButtons) {
     button.disabled=empty;
@@ -1059,36 +1126,63 @@ function describeBase() {
   $('image-size').textContent=empty?'—':disc ? plate.size+' × '+plate.size : atlasWidth+' × '+atlasWidth/2;
   $('image-size').title=disc ? 'LROC WAC · NASA/GSFC/Arizona State University' : 'SLDEM2015 + LOLA，固定西向 12° 地形晕渲';
   $('sample-title').textContent=disc ? '盘心采样' : '赤道采样';
-  $('image-sampling').textContent=empty?'—':disc ? (3474800/plate.size).toFixed(1)+' m/px' : (2*Math.PI*1737400/atlasWidth).toFixed(1)+' m/px';
+  $('image-sampling').textContent=empty?'—':disc ? plate.scale.toFixed(1)+' m/px' : (2*Math.PI*1737400/atlasWidth).toFixed(1)+' m/px';
   $('source-label').textContent=empty?'—':disc ? 'LROC WAC · NASA/GSFC/ASU · DE440s' : 'SLDEM2015 + LOLA · DE440s';
 }
 
-function preferredPlateId() {
-  if (availablePlates.has(state.plate?.id)) return state.plate.id;
-  try {
-    const last=localStorage.getItem('lunarmap-static-last-plate');
-    if (availablePlates.has(last)) return last;
-  } catch { /* Storage may be disabled. */ }
-  // The service lists larger images first, preferring the tiled pyramid.
-  return availablePlates.keys().next().value;
+// The two discs have independent view centres and preferred resolutions.
+const discViews=new Map();
+const plateKey=center=>'lunarmap-static-last-plate'+(center===180?'-far':'');
+
+function rememberDisc() {
+  if (!onDisc() || !state.plate) return;
+  const center=discCenter();
+  const view={...state.disc};
+  discViews.set(center,view);
+  if (state.plate.remote) {
+    try { localStorage.setItem(plateKey(center)+'-view',JSON.stringify(view)); } catch {}
+  }
 }
 
-function chooseBase(id) {
+function restoredDisc(center) {
+  if (discViews.has(center)) return {...discViews.get(center)};
+  try {
+    const d=JSON.parse(localStorage.getItem(plateKey(center)+'-view'));
+    if (d && [d.x,d.y,d.k].every(Number.isFinite) && Math.hypot(d.x,d.y)<=1.000001)
+      return {x:d.x,y:d.y,k:d.k};
+  } catch {}
+  return {x:0,y:0,k:1};
+}
+
+function preferredPlateId(center) {
+  if (availablePlates.get(state.plate?.id)?.center===center) return state.plate.id;
+  try {
+    const last=localStorage.getItem(plateKey(center));
+    if (availablePlates.get(last)?.center===center) return last;
+  } catch {}
+  return [...availablePlates.values()].find(p=>p.center===center)?.id;
+}
+
+function chooseBase(id,reset=false) {
   if (id==='sldem') {
     if (atlasAvailable) changeMap(state.flatProjection);
     return;
   }
   const plate=availablePlates.get(id);
   if (!plate) return;
+  rememberDisc();
+  if (state.selected && !onHemisphere(state.selected.lon,state.selected.lat,plate.center))
+    selectFeature(null);
   if (plate!==state.plate) clearPlateCache();
   state.plate=plate;
   if (plate.remote) {
-    try { localStorage.setItem('lunarmap-static-last-plate',plate.id); } catch {}
+    try { localStorage.setItem(plateKey(plate.center),plate.id); } catch {}
   }
-  if (state.pendingDisc) state.disc=state.pendingDisc;
+  state.disc=reset ? {x:0,y:0,k:1} : restoredDisc(plate.center);
+  if (state.pendingDisc && state.pendingCenter===plate.center) state.disc=state.pendingDisc;
   state.pendingDisc=null;
-  state.disc.k=clamp(state.disc.k,.6,Math.max(2,4*plate.size/Math.min(state.width,state.height)));
-  changeMap('ortho');
+  state.disc.k=clamp(state.disc.k,minDiscZoom(plate),maxDiscZoom(plate));
+  changeMap(discMode(plate.center));
 }
 
 function listChoices() {
@@ -1097,8 +1191,8 @@ function listChoices() {
   flat.disabled=!atlasAvailable;
   select.replaceChildren(flat);
   for (const plate of availablePlates.values()) {
-    const label=plate.id==='lroc' ? '临时' : plate.size===24000 ? '2011' : plate.tiled ? 'PYR' : 'TIF';
-    const option=new Option('LROC '+plate.size+' · '+label,plate.id);
+    const label=(plate.center===180?'背面':'正面')+' · '+plate.code;
+    const option=new Option(label+(plate.tiled?' PYR':' TIF')+(plate.remote?'':' · 临时'),plate.id);
     option.title=plate.name;
     select.add(option);
   }
@@ -1116,11 +1210,23 @@ function installSources(info,rescan=false) {
   configureAtlas(info);
   if (rescan) for (const entry of state.tiles.values()) discardTile(entry);
   listChoices();
-  const first=preferredPlateId();
-  let wanted=rescan?current:'sldem';
-  if (!rescan && state.pendingDisc) wanted=state.pendingPlateId || first;
-  if (wanted!=='sldem' && !availablePlates.has(wanted)) wanted=first;
-  if (wanted==='sldem' && !atlasAvailable) wanted=first;
+  const center=state.pendingDisc ? state.pendingCenter : discCenter();
+  let wanted=rescan ? current : 'sldem';
+  if (state.pendingDisc || wanted!=='sldem') {
+    const requested=state.pendingDisc ? state.pendingPlateId : wanted;
+    wanted=availablePlates.get(requested)?.center===center ? requested : preferredPlateId(center);
+    if (!wanted && atlasAvailable) {
+      if (state.pendingDisc) {
+        const {lon,lat}=discGeo(state.pendingDisc.x,state.pendingDisc.y,center);
+        state.centerLon=lon;
+        state.centerLat=lat;
+      }
+      wanted='sldem';
+    }
+  }
+  if (!wanted || (wanted==='sldem' && !atlasAvailable))
+    wanted=preferredPlateId(0) || preferredPlateId(180);
+  if (wanted==='sldem' || !wanted) state.pendingDisc=null;
   if (!onDisc()) state.flatProjection=state.projection;
   if (wanted && wanted!=='sldem') chooseBase(wanted);
   else if (onDisc()) changeMap(state.flatProjection);
@@ -1212,13 +1318,67 @@ async function importLevels(files) {
   return combined;
 }
 
+function wireSourcePicker() {
+  const dialog=$('source-picker'), rows=$('source-rows');
+  function fill(center) {
+    const far=center===180;
+    $('source-near').setAttribute('aria-pressed',String(!far));
+    $('source-far').setAttribute('aria-pressed',String(far));
+    rows.replaceChildren();
+    const stem=far?'WAC_ROI_FARSIDE_DUSK':'WAC_ROI_NEARSIDE_DAWN';
+    const site='https://pds.lroc.im-ldi.com/data/LRO-L-LROC-5-RDR-V1.0/LROLRC_2001/EXTRAS/BROWSE/WAC_ROI/';
+    const link=(cell,url,text,title)=>{
+      const a=document.createElement('a');
+      a.href=url; a.target='_blank'; a.rel='noopener noreferrer';
+      a.textContent=text; a.title=title; a.setAttribute('aria-label',title+' · '+text);
+      cell.append(a);
+    };
+    const bytes=n=>n>=2**30 ? (n/2**30).toFixed(2)+' GiB' :
+      n>=2**20 ? (n/2**20).toFixed(1)+' MiB' : Math.round(n/1024)+' KiB';
+    for (const spec of state.health.wac) {
+      const id=stem+(far?'_O000N1800_':'_O000N0000_')+spec.code;
+      const tr=rows.insertRow();
+      link(tr.insertCell(),'https://data.lroc.im-ldi.com/lroc/view_rdr_product/'+id,spec.code+' ↗','LROC 官方产品页');
+      tr.insertCell().textContent=spec.size;
+      tr.insertCell().textContent=spec.scale.toFixed(1);
+      for (const pyr of [true,false]) {
+        const file=id+(pyr?'.PYR.TIF':'.TIF');
+        const cell=tr.insertCell();
+        link(cell,site+stem+'/'+file,bytes(pyr?spec.pyramid:spec.plain),'下载 '+file);
+        if ([...availablePlates.values()].some(p=>p.center===center && p.code===spec.code && p.tiled===pyr)) {
+          cell.className='installed';
+          cell.querySelector('a').title+='（已载入）';
+        }
+      }
+    }
+    $('source-legacy').hidden=far;
+    dialog.querySelector('.source-sides span').hidden=!availablePlates.size;
+    $('source-legacy').querySelector('td:last-child').classList.toggle('installed',
+      [...availablePlates.values()].some(p=>p.code==='2011'));
+  }
+  $('source-near').onclick=()=>fill(0);
+  $('source-far').onclick=()=>fill(180);
+  $('source-open').onclick=()=>{
+    if (!state.health?.wac) return;
+    fill(discCenter());
+    dialog.showModal();
+  };
+  $('source-close').onclick=()=>dialog.close();
+  dialog.addEventListener('click',event=>{
+    const r=dialog.getBoundingClientRect();
+    if (event.target===dialog && (event.clientX<r.left || event.clientX>r.right ||
+        event.clientY<r.top || event.clientY>r.bottom)) dialog.close();
+  });
+}
+
 function wireBases() {
   $('projection').addEventListener('change', e=>{
     const mode=e.target.value;
-    if (mode==='ortho') chooseBase(preferredPlateId());
+    if (isDiscMode(mode)) chooseBase(preferredPlateId(discCenter(mode)));
     else if (atlasAvailable) changeMap(mode);
   });
   $('basemap').addEventListener('change',e=>chooseBase(e.target.value));
+  wireSourcePicker();
   const button=$('lroc-import'), input=$('lroc-file'), status=$('lroc-status');
   const scan=$('base-rescan');
   async function run(task) {
@@ -1260,11 +1420,10 @@ function wireBases() {
       const file=files[0];
       const plate=await openPlate(file,percent=>status.textContent='生成预览 '+percent+'%');
       Object.assign(plate,{id:'lroc',name:file.name,tiled:plate.levels[0].tiled});
-      // A new temporary file starts at full disc unless opened via a view link.
-      if (!state.pendingDisc) state.disc={x:0,y:0,k:1};
+      // A new temporary file starts at full disc.
       availablePlates.set('lroc',plate);
       listChoices();
-      chooseBase('lroc');
+      chooseBase('lroc',true);
     });
   });
 }
@@ -1542,6 +1701,7 @@ function drawGraticule() {
     ctx.fillText(text, x, y);
   };
   for (let lon = -180; lon <= 180; lon += step) {
+    if (globe && lon===180) continue;
     let started = false;
     ctx.beginPath();
     for (let lat = -90; lat <= 90; lat += 5) {
@@ -1727,8 +1887,8 @@ async function refreshFeatures() {
     south=-Math.asin(clamp(d.y+state.height/(2*r),-1,1))/RAD;
     const cosMin=Math.max(1e-10,Math.cos(Math.max(Math.abs(north),Math.abs(south))*RAD));
     const x0=d.x-state.width/(2*r), x1=d.x+state.width/(2*r);
-    west=Math.asin(clamp(x0<0 ? x0/cosMin : x0,-1,1))/RAD;
-    east=Math.asin(clamp(x1>0 ? x1/cosMin : x1,-1,1))/RAD;
+    west=wrapLon(discCenter()+Math.asin(clamp(x0<0 ? x0/cosMin : x0,-1,1))/RAD);
+    east=wrapLon(discCenter()+Math.asin(clamp(x1>0 ? x1/cosMin : x1,-1,1))/RAD);
   } else {
     const half=state.width/(2*ppd());
     west=half>=179.999 ? -180 : wrapLon(state.centerLon-half);
@@ -1758,7 +1918,7 @@ async function refreshFeatures() {
     const payload = await response.json();
     if (seq !== state.featureSeq) return;
     state.features = (payload.features || []).filter(f => onDisc()
-      ? Math.abs(wrapLon(f.lon))<=90 : Math.abs(f.lat)<=latLimit());
+      ? onHemisphere(f.lon,f.lat) : Math.abs(f.lat)<=latLimit());
     autoLabelDensity();
     state.featureTotal = Number(payload.total) || state.features.length;
     updateFeatureCount();
@@ -3590,7 +3750,7 @@ function selectFeature(feature) {
     const facts = document.createElement('dl');
     const nameFacts = feature.class === 'lunar100'
       ? [['英文', feature.name_en || '—']]
-      : [['中文', feature.name_zh || '—'], ['英文', feature.name_en || '—']];
+      : [['中文', chineseFeatureName(feature) || '—'], ['英文', feature.name_en || '—']];
     for (const [key, value] of [
       ...nameFacts,
       ['坐标', formatCoord(feature.lon, feature.lat)],
@@ -3672,17 +3832,22 @@ function selectFeature(feature) {
 }
 
 function focusFeature(feature) {
-  if (onDisc() && Math.abs(wrapLon(feature.lon))<=90) {
+  if (onDisc() && !onHemisphere(feature.lon,feature.lat)) {
+    const other=preferredPlateId(180-discCenter());
+    if (other) chooseBase(other);
+  }
+  if (onDisc() && onHemisphere(feature.lon,feature.lat)) {
     state.disc={...discPoint(feature.lon,feature.lat),k:Math.max(4,state.disc.k)};
     updatePositionReadout(feature.lon,feature.lat);
     clampCenter();
     labelPlacements=null;
     selectFeature(feature);
     scheduleFeatures();
+    scheduleViewSave();
     return;
   }
   if (onDisc() && !atlasAvailable) {
-    setStatus('月背地貌需要全月图');
+    setStatus('请载入对应半球的 LROC 图或全月图');
     return;
   }
   if (onDisc() || (mercator() && Math.abs(feature.lat)>85)) changeMap('equirect');
@@ -4064,7 +4229,9 @@ async function runSearch(event) {
   const text = raw.replace(/（[^）]*）$/, '').trim() || raw;
   if (!text) return;
   try {
-    const response = await fetch('/api/map/search?q=' + encodeURIComponent(text));
+    // The catalogue indexes [哈得来坑]C坑; allow the displayed [哈得来] C too.
+    const query = text.replace(/^\[([^\]]+?)坑?\]\s*([A-Za-z]{1,2})坑?$/, '[$1坑]$2坑');
+    const response = await fetch('/api/map/search?q=' + encodeURIComponent(query));
     if (!response.ok) throw new Error(await response.text());
     const payload = await response.json();
     if (revision !== searchRevision) return;
@@ -4565,7 +4732,7 @@ function hideTooltip() {
 
 /** The current view as the hash a shared link carries. */
 function mapViewHash() {
-  if (onDisc()) return `#${state.centerLon.toFixed(5)},${state.centerLat.toFixed(5)},${Math.floor(viewZoom())},1,ortho,${state.disc.k.toFixed(4)}`;
+  if (onDisc()) return `#${state.centerLon.toFixed(5)},${state.centerLat.toFixed(5)},${Math.floor(viewZoom())},1,${state.projection},${state.disc.k.toFixed(4)}`;
   return `#${state.centerLon.toFixed(4)},${state.centerLat.toFixed(4)},`
     + `${state.zoom},${state.scale.toFixed(3)}` + (mercator()?',mercator':'');
 }
@@ -4583,6 +4750,7 @@ function scheduleViewSave() {
 
 function saveViewState() {
   state.hashTimer = null;
+  rememberDisc();
   if (!state.health || (onDisc() ? !state.plate.remote : !atlasAvailable || localAtlas)) return;
   try {
     const key='lunarmap-static-view';
@@ -4599,7 +4767,7 @@ function readSavedView() {
   } catch (error) {
     return false;
   }
-  if (raw.split(',')[4]==='ortho') {
+  if (isDiscMode(raw.split(',')[4])) {
     try {applyViewHash(window.localStorage.getItem('lunarmap-static-view-flat'))} catch {}
   }
   return applyViewHash(raw);
@@ -4608,7 +4776,7 @@ function readSavedView() {
 /** Copy the current view into the address bar over the existing entry, then
  *  put the whole URL on the clipboard. */
 function copyMapLink() {
-  const hash = mapViewHash();
+  const hash = mapViewHash()+(onDisc() && state.plate.remote ? ','+state.plate.id : '');
   try {
     history.replaceState(null, '', hash);
   } catch (error) { /* file:// or a locked-down host */ }
@@ -4632,8 +4800,9 @@ function applyViewHash(raw) {
   const zoom = Number(parts[2]);
   const scale = Number(parts[3]);
   if (![lon, lat, zoom].every(Number.isFinite)) return false;
-  if (parts[4]==='ortho' && Math.abs(lon)<=90 && Math.abs(lat)<=90) {
-    state.pendingDisc={...discPoint(lon,lat),k:clamp(Number(parts[5])||1,.6,512)};
+  if (isDiscMode(parts[4]) && Math.abs(lat)<=90 && onHemisphere(lon,lat,discCenter(parts[4]))) {
+    state.pendingCenter=discCenter(parts[4]);
+    state.pendingDisc={...discPoint(lon,lat,state.pendingCenter),k:clamp(Number(parts[5])||1,.01,512)};
     state.pendingPlateId=parts[6] || '';
     return true;
   }
@@ -5125,9 +5294,13 @@ function updateMapHemispheres() {
   if ($('map-lon-hemi')) $('map-lon-hemi').textContent = lon < 0 ? 'W' : 'E';
 }
 
-/** Hide every piece of page chrome except the map stage itself. */
+let fullscreenNoticeTimer;
 function setMapFullscreen(on) {
   state.fullscreen = !!on;
+  const notice = $('fullscreen-notice');
+  clearTimeout(fullscreenNoticeTimer);
+  notice.hidden = !on;
+  if (on) fullscreenNoticeTimer = setTimeout(() => { notice.hidden = true; }, 2000);
   if (document.body) document.body.classList.toggle('map-fullscreen', state.fullscreen);
   if (on) {
     setMapDisclosure($('map-label-options-toggle'), false);
@@ -5486,7 +5659,7 @@ function wire() {
   });
   $('export-map').addEventListener('click', exportView);
   document.addEventListener('keydown', (event) => {
-    if ($('mark-editor').open) return;
+    if ($('mark-editor').open || $('source-picker').open) return;
     if (event.target && /input|textarea|select/i.test(event.target.tagName)) return;
     if (event.key === '+' || event.key === '=') { zoomCommand(1.6); event.preventDefault(); }
     else if (event.key === '-' || event.key === '_') { zoomCommand(1 / 1.6); event.preventDefault(); }

@@ -17,7 +17,7 @@
     <div class="brand moon-bar" title="LunarMap static">
       <img class="moon-mark" src="/static/tsukikage-logo.png" alt="">
       <h1>LunarMap static</h1>
-      <span class="map-version" id="map-version">0.3.4</span>
+      <span class="map-version" id="map-version">0.3.5</span>
       <button class="map-icon-button ghost" type="button" id="map-layout-reset" title="恢复默认工作区布局" aria-label="恢复默认工作区布局">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM8 5v14m8-14v14"/></svg>
       </button>
@@ -36,7 +36,7 @@
         </div>
       </header>
       <div class="map-window-body" id="map-observer">
-        <div class="grid2 map-observer-position">
+        <div class="observer-row map-observer-position">
           <label>纬度 °<span id="map-lat-hemi">N</span> <span class="en">Latitude</span>
             <input id="light-lat" type="number" min="-90" max="90" step="0.1" value="30"
                    title="正数北纬，负数南纬">
@@ -48,17 +48,14 @@
           <label>海拔 m
             <input id="light-height" type="number" step="any" value="0" title="观测点海拔，单位为米">
           </label>
-          <label>时区 <span class="en">Time zone</span>
-            <span class="tz-field">
-              <i class="unit">UTC</i>
-              <input id="light-tz" type="text" inputmode="numeric" value="+8" size="3"
-                     title="整小时，带符号（+8 / -5）">
-            </span>
-          </label>
         </div>
-        <div class="grid2 map-observer-time">
+        <div class="observer-row map-observer-time">
           <label>观测时间 <span class="en">Date and time</span>
             <input id="light-when" type="datetime-local" min="2000-01-01T00:00" max="2050-12-31T23:59" title="观测时间支持 2000–2050 年" step="60">
+          </label>
+          <label>时区 UTC<span class="en"> Time zone</span>
+            <input id="light-tz" type="text" inputmode="numeric" value="+8" size="3"
+                   title="整小时，带符号（+8 / -5）">
           </label>
         </div>
         <div class="row time-nudge" id="light-nudges" role="group" aria-label="时间步长">
@@ -95,7 +92,7 @@
       </header>
       <div class="map-window-body" id="map-display">
         <label class="field projection-field"><span>底图</span>
-          <select id="basemap" title="全月图恢复上次平面投影，LROC 正面图使用正射投影">
+          <select id="basemap" title="全月图恢复上次平面投影，LROC 影像自动匹配对应半球的正射投影">
             <option value="sldem">SLDEM + LOLA</option>
             <option value="lroc" disabled>LROC Low Sun</option>
           </select>
@@ -103,16 +100,17 @@
         <div class="lroc-controls">
           <button type="button" id="base-rescan" title="按文件内容识别 kernels 文件夹中的全月基础包、独立高分辨率层和正射 LROC TIFF。启动时自动扫描。">重新扫描</button>
           <button type="button" id="lroc-import" title="仅本次打开一张 LROC TIFF、全月图 .lmap / 旧 ZIP 或一个至多个 .atlas 扩展层。下次自动加载请将原文件放在 kernels 文件夹。">临时导入</button>
-          <a href="https://data.lroc.im-ldi.com/lroc/view_rdr_product/WAC_ROI_NEARSIDE_DAWN_O000N0000_100M" target="_blank" rel="noopener noreferrer" title="LROC WAC Nearside Dawn 100M">图源 ↗</a>
+          <button type="button" id="source-open" aria-haspopup="dialog" aria-controls="source-picker" title="选择 LROC 月球正面或背面影像的分辨率和格式">图源</button>
           <input id="lroc-file" type="file" multiple hidden>
         </div>
         <output id="lroc-status" role="status" hidden></output>
-        <label class="field projection-field" title="等距圆柱和墨卡托切换至全月图，正射切换至上次使用的 LROC 正面图。墨卡托显示南北纬 85° 之间。">
+        <label class="field projection-field" title="等距圆柱和墨卡托切换至全月图，正射切换至对应半球上次使用的 LROC 影像。墨卡托显示南北纬 85° 之间。">
           <span>投影</span>
           <select id="projection">
             <option value="equirect">等距圆柱</option>
             <option value="mercator">墨卡托</option>
             <option value="ortho" disabled>正射 · 月球正面</option>
+            <option value="orthoFar" disabled>正射 · 月球背面</option>
           </select>
         </label>
         <label class="field" title="只调整底图亮度，不影响地貌标注">
@@ -455,7 +453,30 @@
   </aside>
   <div class="map-window-layer" id="map-window-layer"></div>
 </main>
+<div id="fullscreen-notice" role="status" hidden>按ESC键退出</div>
 
+<dialog id="source-picker" aria-labelledby="source-title">
+  <header>
+    <strong id="source-title">LROC WAC 图源</strong>
+    <button id="source-close" type="button" aria-label="关闭图源">×</button>
+  </header>
+  <div class="source-sides" role="group" aria-label="月球半球">
+    <button id="source-near" type="button">月球正面</button>
+    <button id="source-far" type="button">月球背面</button>
+    <span title="当前底图列表中可用的文件">✓ 已载入</span>
+  </div>
+  <div class="source-scroll">
+    <table aria-label="LROC 官方正射图下载">
+      <thead><tr><th>产品</th><th>边长 px</th><th>m/px</th><th title="按需读取多级图块，推荐低配置电脑使用">金字塔 TIFF ↓</th><th>普通 TIFF ↓</th></tr></thead>
+      <tbody id="source-rows"></tbody>
+      <tbody id="source-legacy"><tr>
+        <td><a href="https://lroc.im-ldi.com/images/293" target="_blank" rel="noopener noreferrer">2011 ↗</a></td>
+        <td>24000</td><td>144.8</td><td>—</td>
+        <td><a href="https://lroc.im-ldi.com/ptif/download_file?fName=wac_nearside.tif" target="_blank" rel="noopener noreferrer" title="下载 2011 年月球正面原图">549 MiB</a></td>
+      </tr></tbody>
+    </table>
+  </div>
+</dialog>
 <dialog id="mark-editor" aria-labelledby="mark-title">
   <form id="mark-form">
     <div class="map-window-head"><h2 id="mark-title">手动标记</h2></div>

@@ -1,5 +1,6 @@
 """Read-only external basemaps. No image paths from the HTTP client."""
 import hashlib
+import math
 import os
 from pathlib import Path
 import struct
@@ -46,9 +47,34 @@ def directory(f, pos, order):
     return tags, unpack('I', pos+2+n*12)[0]
 
 
-def validate_projection(tags):
+# Orthographic WAC products in the NASA PDS WAC_ROI archive. Both
+# hemispheres share these raster dimensions and uncompressed file sizes.
+WAC_PRODUCTS = [
+    dict(code=code, size=size, scale=100 if code == '100M' else math.radians(1)*1737400/int(code[:3]),
+         pyramid=pyramid, plain=plain)
+    for code, size, pyramid, plain in (
+        ('100M', 34748, 1617959634, 1207702296),
+        ('256P', 29336, 1162755888, 860836392),
+        ('128P', 14668, 295935822, 215268376),
+        ('064P', 7334, 75445140, 53847036),
+        ('032P', 3667, 20321970, 13462369),
+        ('016P', 1834, 5573904, 3368036),
+        ('008P', 917, 1378422, 842617),
+        ('004P', 459, 329052, 211705),
+    )
+]
+
+
+def validate_projection(tags, width=34748):
+    product = next((p for p in WAC_PRODUCTS if p['size'] == width), None)
+    check(product is not None)
     scale, tie = tags[33550], tags[33922]
-    check(scale[:2] == (100,100) and tie[:5] == (0,0,0,-1737400,1737400))
+    # The PYR origin is rounded to millimetres. Odd-size products are
+    # centred on a pixel boundary, not exactly halfway across the file.
+    expected = product['scale']
+    origin = math.ceil(width/2)*expected
+    check(len(scale) >= 2 and all(abs(v-expected) < 1e-5 for v in scale[:2]))
+    check(tie[:3] == (0,0,0) and abs(tie[3]+origin) < .002 and abs(tie[4]-origin) < .002)
     geo, values = tags[34735], tags[34736]
     # The official single-resolution file pads the GeoKey directory with
     # four zero SHORTs. Only parse the entries declared in its header.
@@ -61,9 +87,11 @@ def validate_projection(tags):
         if key in (2057,2058,3075,3088,3089,3080,3081,3082,3083):
             check(key not in keys and n == 1 and table in (0,34736))
             keys[key] = values[idx] if table else idx
-    check(keys[3075] == 21 and keys[3088] == keys[3089] == 0)
+    check(keys[3075] == 21 and keys[3088] in (0,180) and keys[3089] == 0)
     check(all(not keys.get(k) for k in (3080,3081,3082,3083)))
     check(keys[2057] == keys[2058] == 1737400)
+    return dict(center=int(keys[3088]), code=product['code'], scale=scale[0],
+                origin=-tie[3]/scale[0])
 
 
 class Plate:
@@ -92,11 +120,11 @@ class Plate:
                     self.size = w
                     self.tiled = 324 in t
                     if w == 24000:
+                        self.geo = dict(center=0, code="2011", scale=3474800/w, origin=w/2)
                         check(stat.st_size == 576024944 and
                               hashlib.sha256(read(f,0,24898)).hexdigest() == OLD_HEADER)
                     else:
-                        check(w == 34748)
-                        validate_projection(t)
+                        self.geo = validate_projection(t, w)
                 else:
                     check(w == prev//2 and w > 0 and self.tiled)
                 prev = w
@@ -125,7 +153,7 @@ class Plate:
             check(min(self.layers) <= 2048)
 
     def info(self):
-        return dict(id=self.id, name=self.path.name, size=self.size, tiled=self.tiled,
+        return dict(id=self.id, name=self.path.name, size=self.size, tiled=self.tiled, **self.geo,
                     levels=[dict(w=w,tile=t) for w,(t,_,_) in self.layers.items()])
 
     def tile(self, w, x, y):
@@ -212,7 +240,7 @@ class Basemaps:
                 self.levels.clear()
 
     def info(self):
-        ordered = sorted(self.plates.values(),key=lambda p:(-p.size,not p.tiled,p.path.name))
+        ordered = sorted(self.plates.values(),key=lambda p:(p.geo["center"],-p.size,not p.tiled,p.path.name))
         result = dict(levels=list(self.levels),plates=[p.info() for p in ordered],issues=self.issues)
         if self.levels:
             top = self.levels[max(self.levels)]

@@ -741,53 +741,59 @@ button.map-detail-toggle::before { order: 1; }
   .right-actions button { font-size: 11px; padding-inline: 1px; }
 }
 
-.map-window[data-map-window="left"] .grid2 {
+#map-observer { container-type: inline-size; }
+#map-observer .observer-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 6px;
+  margin-bottom: 6px;
 }
-.map-window[data-map-window="left"] .map-observer-position {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.map-window[data-map-window="left"] .map-observer-time { grid-template-columns: minmax(0, 1fr); }
-.map-window[data-map-window="left"] .grid2 + .grid2 { margin-top: 6px; }
-.map-window[data-map-window="left"] .grid2 > label {
-  display: block;
+.map-observer-position { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.map-observer-time { grid-template-columns: minmax(0, 1fr) 54px; }
+#map-observer label {
   min-width: 0;
-  margin: 0 0 4px;
-  font-size: 11px;
   color: var(--muted);
+  font-size: var(--ui-small);
 }
-.map-window[data-map-window="left"] .grid2 > label > input,
-.map-window[data-map-window="left"] .grid2 > label > select {
+#map-observer input {
   display: block;
   width: 100%;
   min-width: 0;
+  height: 27px;
   margin-top: 2px;
-  padding: 3px 6px;
+  padding: 3px 5px;
   border: 1px solid var(--line);
   border-radius: 5px;
   background: var(--field-bg);
   color: var(--text);
 }
-.map-window[data-map-window="left"] .grid2 > label > input[type="datetime-local"] { padding: 3px 5px; }
-.map-window[data-map-window="left"] .tz-field {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  margin-top: 2px;
-  max-width: 7em;
+.map-observer-position input { appearance: textfield; }
+.map-observer-position input::-webkit-inner-spin-button { appearance: none; }
+#light-tz { text-align: center; }
+/* Leave room for the native calendar button, including 12-hour locales. */
+#map-observer #light-when { padding-inline: 4px; }
+#light-when::-webkit-datetime-edit,
+#light-when::-webkit-calendar-picker-indicator { padding: 0; }
+#light-when::-webkit-datetime-edit-year-field,
+#light-when::-webkit-datetime-edit-month-field,
+#light-when::-webkit-datetime-edit-day-field,
+#light-when::-webkit-datetime-edit-hour-field,
+#light-when::-webkit-datetime-edit-minute-field,
+#light-when::-webkit-datetime-edit-ampm-field { padding-inline: 0; }
+@container (max-width: 218px) {
+  #map-observer #light-when { font-size: 11.5px; }
 }
-.map-window[data-map-window="left"] .tz-field .unit { font-size: 10.5px; color: var(--muted); }
-.map-window[data-map-window="left"] .tz-field input {
-  flex: 1 1 auto;
-  min-width: 0;
-  text-align: center;
-  padding: 3px 6px;
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  background: var(--field-bg);
-  color: var(--text);
+@container (max-width: 211px) {
+  .map-observer-time { grid-template-columns: minmax(0, 1fr); }
+  .map-observer-time label:last-child {
+    display: grid;
+    grid-template-columns: 1fr 54px;
+    align-items: center;
+  }
+  #map-observer #light-tz { margin-top: 0; }
+}
+@container (max-width: 175px) {
+  #map-observer .observer-row { gap: 4px; }
+  #map-observer input { padding-inline: 2px; }
 }
 #map-window-moon .readout {
   display: grid;
@@ -892,7 +898,6 @@ button.map-detail-toggle::before { order: 1; }
 
 .nudge-row { display: flex; flex-wrap: wrap; gap: 3px; margin: 2px 0 6px; }
 .nudge-row button { flex: 1 1 auto; min-width: 2.6em; padding: 1px 4px; font-size: 11px; }
-#map-observer { container-type: inline-size; }
 .map-window[data-map-window="left"] .time-nudge {
   display: grid;
   grid-template-columns: repeat(9, minmax(0, 1fr));
@@ -911,7 +916,6 @@ button.map-detail-toggle::before { order: 1; }
 #light-now { color: var(--gold); }
 #light-now svg { display: block; margin: auto; width: 13px; height: 13px; }
 @container (max-width: 216px) {
-  .map-window[data-map-window="left"] .map-observer-position { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .map-window[data-map-window="left"] .time-nudge { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   #light-nudges [data-nudge="-1m"] { grid-area: 1 / 1; }
   #light-nudges [data-nudge="-1h"] { grid-area: 1 / 2; }
@@ -1054,6 +1058,21 @@ body.map-fullscreen .map-shell {
   cursor: grab;
   touch-action: none;
   min-width: 0;
+}
+#fullscreen-notice {
+  position: fixed;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  z-index: 100;
+  pointer-events: none;
+  padding: 12px 22px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--window-radius);
+  background: rgb(7 11 16 / 92%);
+  box-shadow: var(--ui-shadow);
+  color: var(--ink);
+  font-size: 15px;
+  white-space: nowrap;
 }
 .map-fullscreen .map-stage { outline: none; border-radius: 0; }
 .map-stage.dragging { cursor: grabbing; }
@@ -1341,9 +1360,43 @@ html[data-ui] input[type=color]::-moz-color-swatch { border: 0; border-radius: 2
 
 .selection-info a { color: var(--accent); overflow-wrap: anywhere; }
 
-.lroc-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 10px; }
-.lroc-controls a { color: var(--accent-ink); font-size: 11px; text-decoration: none; }
-.lroc-controls a:hover { text-decoration: underline; }
+.lroc-controls {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0 0 10px;
+}
+.lroc-controls button {
+  min-width: 0;
+  min-height: 28px;
+  padding: 3px 1px;
+  font-size: var(--ui-body);
+  white-space: nowrap;
+}
+@container (max-width: 174px) {
+  .lroc-controls { grid-template-columns: 1fr 1fr .68fr; }
+}
+#source-picker {
+  width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
+  padding: 0; border: 1px solid var(--line-strong); border-radius: var(--window-radius);
+  color: var(--ink); background: #06090e; box-shadow: var(--ui-shadow);
+}
+#source-picker::backdrop { background: #0008; }
+#source-picker header, .source-sides { display: flex; align-items: center; gap: 6px; padding: 9px 12px; }
+#source-picker header { background: var(--panel); border-bottom: 1px solid var(--line); }
+#source-close { margin-left: auto; font-size: 18px; padding: 0 7px; }
+#source-picker .source-sides button[aria-pressed=true] {
+  background: #21446a; color: #edf6ff; border-color: #659fd9;
+}
+.source-sides span { margin-left: auto; color: #96d7b6; font-size: 12px; }
+.source-scroll { overflow: auto; max-height: calc(100dvh - 142px); padding: 0 10px 10px; }
+#source-picker table { width: 100%; white-space: nowrap; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+#source-picker :is(th,td) { text-align: right; padding: 6px; border-bottom: 1px solid var(--line-soft); }
+#source-picker :is(th,td):first-child { text-align: left; }
+#source-picker th { color: var(--muted); background: #06090e; position: sticky; top: 0; }
+#source-picker a { display: inline-block; color: var(--accent-ink); text-decoration: none; padding: 2px 0; }
+#source-picker a:hover { text-decoration: underline; }
+#source-picker .installed a::before { content: '✓ '; color: #96d7b6; }
 #map-display #lroc-status { display: block; color: var(--muted); text-align: left; margin: -4px 0 9px; overflow-wrap: anywhere; }
 #map-display #lroc-status[data-error="true"] { color: #ffb496; }
 #map-display #projection:disabled { opacity: 1; color: var(--muted); }
@@ -1359,7 +1412,7 @@ html[data-ui] input[type=color]::-moz-color-swatch { border: 0; border-radius: 2
 html[data-ui] .brand h1 { font-size: 14px; }
 html[data-ui] .brand .map-version { font-size: 11px; }
 .map-window button.mini, .map-window button.map-detail-toggle,
-.lroc-controls a, #label-classes .cls-chip { font-size: 12px; }
+#label-classes .cls-chip { font-size: 12px; }
 .map-window button.mini, .map-window button.map-detail-toggle { min-height: 24px; }
 #label-classes .cls-chip { gap: 3px; padding-inline: 4px; }
 #label-classes .cls-chip small { font-size: 11px; }
@@ -1385,7 +1438,6 @@ html[data-ui] .brand .map-version { font-size: 11px; }
   .map-window[data-map-window="left"] .time-nudge { margin-block: 3px 0; }
   .lroc-controls { gap: 5px; margin-bottom: 6px; }
 }
-.map-window[data-map-window="left"] .grid2 > label,
 .mark-bar .mark-chip { font-size: 12px; }
 @media (max-height: 650px) and (min-width: 1160px) and (pointer: fine) {
   .map-annotation-panes { top: calc(100% + 70px); max-height: calc(100dvh - 128px); }
