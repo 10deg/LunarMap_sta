@@ -29,3 +29,4 @@ __pycache__/
 !/kernels/pck00011.tpc
 /tools/
 !/kernels/SLDEM-base.lmap
+!/kernels/z6.atlas

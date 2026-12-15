@@ -1,5 +1,5 @@
 """Build the portable x64 edition using the CPython embedded distribution.
-Use Zig 0.14.1 as the cross compiler. Only the verified seven-level base map is bundled.
+Use Zig 0.14.1 as the cross compiler. Only the verified six-level base map is bundled.
 """
 import argparse
 import hashlib
@@ -13,7 +13,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = 'SLDEM-base.lmap'
-BASE_HASH = 'cf86e3fdfcead0c7cf443db8dcad8f9a5f932a72fa4c90cfcceae313cea635c3'
+BASE_HASH = '1a82d924d9e2c9a78bcfac01af9b17b8e53c68199d01c11e920b932db77c196b'
 KERNELS = (BASE, 'de440s.bsp', 'earth_latest_high_prec.bpc', 'gm_de440.tpc',
            'moon_de440_220930.tf', 'moon_pa_de440_200625.bpc', 'naif0012.tls', 'pck00011.tpc')
 WEB = ('index.html', 'map.js', 'map.css', 'moon-ui.css', 'tsukikage-logo.png')
@@ -21,7 +21,7 @@ WEB = ('index.html', 'map.js', 'map.css', 'moon-ui.css', 'tsukikage-logo.png')
 
 def assets():
     if hashlib.sha256((ROOT/'kernels'/BASE).read_bytes()).hexdigest()!=BASE_HASH:
-        raise ValueError('Wrong base map: expected original levels z0 to z6')
+        raise ValueError('Wrong base map: expected levels z0 to z5 at Q80')
     yield from (Path('kernels')/name for name in KERNELS)
     yield from (Path('web')/name for name in WEB)
     yield Path('data/catalog.json.gz')
@@ -113,7 +113,7 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument('--zig',default='zig')
     p.add_argument('--cache',type=Path)
-    p.add_argument('--out',type=Path,default=ROOT/'dist/LunarMapStatic-0.3.5-Windows-x64.zip')
+    p.add_argument('--out',type=Path,default=ROOT/'dist/LunarMapStatic-0.4.0-Windows-x64.zip')
     args=p.parse_args()
     dest=args.out.resolve()
     dest.parent.mkdir(parents=True,exist_ok=True)

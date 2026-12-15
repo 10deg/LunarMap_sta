@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   release:
-    if: github.repository == '10deg/LunarMap_sta' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Publish Windows package from v0.3.5')
+    if: github.repository == '10deg/LunarMap_sta' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Publish Windows package from v0.4.0')
     runs-on: windows-2022
     timeout-minutes: 20
     permissions:
@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: refs/tags/v0.3.5
+          ref: refs/tags/v0.4.0
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -34,9 +34,12 @@ jobs:
           from zipfile import ZipFile
 
           root = Path("check/LunarMapStatic")
-          with ZipFile("dist/LunarMapStatic-0.3.5-Windows-x64.zip") as package:
+          with ZipFile("dist/LunarMapStatic-0.4.0-Windows-x64.zip") as package:
               assert len(package.namelist()) == 66
+              assert not any(p.lower().endswith(('.atlas','.tif','.tiff')) for p in package.namelist())
               package.extractall(root.parent)
+          z6 = Path('kernels/z6.atlas')
+          assert hashlib.sha256(z6.read_bytes()).hexdigest() + '  kernels/z6.atlas' in Path('ATLAS-SHA256SUMS').read_text().splitlines()
           with ZipFile(root / "_internal/app.zip") as app:
               assert app.testzip() is None
               for path in ("web/index.html", "web/map.css", "web/map.js", "run.py"):
@@ -56,12 +59,12 @@ jobs:
                 break
               } catch { Start-Sleep 1 }
             }
-            if ($health.version -ne '0.3.5' -or $health.feature_count -ne 10561 -or ($health.levels -join ',') -ne '0,1,2,3,4,5,6' -or $health.size[0] -ne 32768 -or $health.size[1] -ne 16384 -or $health.plates.Count) { throw 'Unexpected health check' }
+            if ($health.version -ne '0.4.0' -or $health.feature_count -ne 10561 -or ($health.levels -join ',') -ne '0,1,2,3,4,5' -or $health.size[0] -ne 16384 -or $health.size[1] -ne 8192 -or $health.plates.Count) { throw 'Unexpected health check' }
             if ($health.wac.Count -ne 8 -or $health.wac.code -notcontains '100M' -or $health.wac.code -notcontains '004P') { throw 'Unexpected LROC catalogue' }
             $layers = Invoke-RestMethod http://127.0.0.1:18794/api/map/layers
             if ($layers.feature_classes -contains 'libration') { throw 'Unexpected libration targets' }
             $page = Invoke-WebRequest http://127.0.0.1:18794/
-            if ($page.Content -notmatch 'id="map-version">0\.3\.5<') { throw 'Unexpected packaged page' }
+            if ($page.Content -notmatch 'id="map-version">0\.4\.0<') { throw 'Unexpected packaged page' }
             $hits = Invoke-RestMethod 'http://127.0.0.1:18794/api/map/search?q=Copernicus'
             $id = $hits.results[0].family_id
             $family = Invoke-RestMethod "http://127.0.0.1:18794/api/map/crater-family?id=$id"
@@ -71,24 +74,49 @@ jobs:
           } finally {
             if (!$app.HasExited) { Stop-Process -Id $app.Id }
           }
-      - name: Publish Windows ZIP
+      - name: Fetch standalone Lite binary for first publication
+        if: github.event_name == 'push'
+        uses: actions/checkout@v4
+        with:
+          ref: codex/lite-v0.4.0-1a60800fa35e
+          path: lite-artifact
+          persist-credentials: false
+      - name: Fetch already published Lite binary on manual verification
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download v0.4.0 -p 'LunarMapLite-0.4.0-Windows-x64.exe' -D lite-artifact
+      - name: Verify Lite and publish both Windows packages
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $file = 'dist/LunarMapStatic-0.3.5-Windows-x64.zip'
+          $file = 'dist/LunarMapStatic-0.4.0-Windows-x64.zip'
+          $lite = 'lite-artifact/LunarMapLite-0.4.0-Windows-x64.exe'
           $digest = (Get-FileHash $file -Algorithm SHA256).Hash.ToLower()
+          $liteDigest = (Get-FileHash $lite -Algorithm SHA256).Hash.ToLower()
+          if ($liteDigest -ne '1a60800fa35e50ed12134d99ca8fc6393474bbe8e8aedb92d7da8e5c30aef6ba') { throw 'Unexpected Lite executable' }
+          $page = Join-Path $env:LOCALAPPDATA 'LunarMapLite/LunarMapLite-0.4.0.html'
+          if (Test-Path $page) { throw 'Expected a clean runner' }
+          $launcher = Start-Process -FilePath (Resolve-Path $lite).Path -PassThru
+          try {
+            for ($i=0; $i -lt 45 -and !(Test-Path $page); $i++) { Start-Sleep 1 }
+            if (!(Test-Path $page)) { throw 'Lite did not extract its map' }
+            if ((Get-FileHash $page -Algorithm SHA256).Hash.ToLower() -ne '1a81f2f37ac3c58760d7b5ec3c33e0fc0d7c40bcd6cc43332eab179006fcf728') { throw 'Unexpected Lite payload' }
+          } finally {
+            if (!$launcher.HasExited -and !$launcher.WaitForExit(5000)) { Stop-Process -Id $launcher.Id }
+          }
+          if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') { return }
           $notes = @"
-          **Windows x64 便携版** · 将下载的 ZIP 解压到新文件夹，双击 LunarMapStatic.exe。保留 _internal 中的两个 ZIP 原样。无需安装 Python，程序未签名。
+          ## Windows x64 · 0.4.0
 
-          - 新增 LROC 月背正射图，正面与月背分别记住底图和视角。搜索另一面的地貌时可自动切换半球。
-          - 打开「月面显示 → 图源」选择影像，正面和月背各有八档分辨率。原始 TIFF 放入 kernels 后，程序按文件内容识别半球与分辨率。
-          - SLDEM 和 LROC 在拖动或缩放时先显示低分辨率预览，减少边缘黑块。放大超过原生分辨率后显示原像素。
-          - 优化左栏观测信息和底图按钮排版，进入全屏时提示按 Esc 退出。修复 Hadley C 中文标注重复的“坑”字。
+          - **sta 便携版（ZIP）**　仅内置 z0–z5 Q80 全月底图（16,384 × 8,192）和 2000–2050 年星历。完整解压一次，运行 LunarMapStatic.exe。需要更细的底图可单独[下载 z6.atlas](https://raw.githubusercontent.com/10deg/LunarMap_sta/v0.4.0/kernels/z6.atlas)（85.76 MB），放入 kernels。z7、z8 与 LROC 原图需自备。
+          - **Lite 全幅版（EXE）**　内置 500 m Q80 全月图和 LROC 正背面 64P Q70 影像，无星历。双击后展开到本地目录并用默认浏览器打开，无需本地服务。
 
-          沿用部分打包方式，解压后共 66 个文件。
-          内置 z0–z6 全月底图（32,768 × 16,384）和 2000–2050 年裁剪星历。升级时只迁移自备的 z7.atlas、z8.atlas 和 LROC 原图到新版 kernels。详见[安装说明与可选影像](https://github.com/10deg/LunarMap_sta/blob/v0.3.5/README.md)。
+          两个程序均未签名。请使用支持 AVIF 的浏览器。详见[安装说明](https://github.com/10deg/LunarMap_sta/blob/v0.4.0/README.md)。
 
-          Windows ZIP SHA-256
-          $digest
+          ### SHA-256
+
+          - sta ZIP　$digest
+          - Lite EXE　$liteDigest
           "@
-          gh release create v0.3.5 $file --verify-tag --title 'LunarMap static 0.3.5' --notes "$notes"
+          gh release create v0.4.0 $file $lite --verify-tag --title 'LunarMap static & Lite 0.4.0' --notes "$notes"
