@@ -113,7 +113,7 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument('--zig',default='zig')
     p.add_argument('--cache',type=Path)
-    p.add_argument('--out',type=Path,default=ROOT/'dist/LunarMapStatic-0.3.3-Windows-x64.zip')
+    p.add_argument('--out',type=Path,default=ROOT/'dist/LunarMapStatic-0.3.4-Windows-x64.zip')
     args=p.parse_args()
     dest=args.out.resolve()
     dest.parent.mkdir(parents=True,exist_ok=True)

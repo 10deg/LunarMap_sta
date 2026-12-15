@@ -54,6 +54,7 @@ const REGION_LABEL_CLASSES = new Set(['basin', 'mare', 'lacus', 'sinus', 'palus'
 const MAJOR_REGION_CLASSES = new Set(['mare', 'lacus', 'sinus', 'palus']);
 
 const $ = (id) => document.getElementById(id);
+const zoomButtons = document.querySelectorAll('.zoom-factor');
 
 /** The IAU letter of a satellite crater, or an empty string. */
 function satelliteLetter(feature) {
@@ -70,20 +71,12 @@ function craterish(feature) {
     && /crater\s*$/i.test(String(feature.note || ''));
 }
 
-/** A crater name without its class word, letter still in place.
- *
- * The catalogue writes a satellite as "克拉维斯坑P" (坑 before the letter), so
- * dropping only a trailing 坑 left "克拉维斯坑P" on screen and then produced
- * "克拉维斯坑P坑" when the suffix was switched on.  Accept the class word at
- * either position and always put the letter last.
- */
-function craterCaptionText(text) {
-  const raw = String(text || '').trim();
-  const match = /坑\s*([A-Z])?\s*$/.exec(raw);
-  if (!match) return raw;
-  const base = raw.slice(0, match.index).trim();
-  const letter = match[1];
-  return letter ? `${base} ${letter}` : base;
+/** Normalize 坑A, A坑 and bare A/KA using the satellite's official suffix. */
+function craterCaptionText(text, letter) {
+  const name = text.trim().replace(/坑$/, '').trimEnd();
+  if (!letter || !name.endsWith(letter)) return name;
+  const base = name.slice(0, -letter.length).trimEnd().replace(/坑$/, '').trimEnd();
+  return base ? base + ' ' + letter : name;
 }
 
 /** The name a label carries, in the current language and label modes.
@@ -98,15 +91,14 @@ function featureName(feature) {
   if (feature.class === 'lunar100') {
     return feature.name_en || feature.name || '';
   }
-  if (satelliteLetter(feature) && !state.satelliteFull) {
-    return satelliteLetter(feature);
-  }
+  const letter = satelliteLetter(feature);
+  if (letter && !state.satelliteFull) return letter;
   const zh = String(feature.name_zh || '').trim();
   const en = String(feature.name_en || feature.name || '').trim();
   if (state.language === 'en') return en || zh;
   let chinese = zh || en;
   if (craterish(feature)) {
-    chinese = craterCaptionText(chinese);
+    chinese = craterCaptionText(chinese, letter);
     if (state.craterSuffix) chinese = `${chinese}坑`;
   }
   if (state.language === 'both') {
@@ -201,6 +193,7 @@ const state = {
   featureSeq: 0,
   featureTimer: null,
   selected: null,
+  family: null,
   textDrag: null,
   labelShift: {},
   textTracks: {},
@@ -250,7 +243,8 @@ const ordinate = lat => mercator()
   ? Math.asinh(Math.tan(clamp(lat, -85, 85) * RAD)) / RAD : lat;
 const latitude = y => mercator() ? Math.atan(Math.sinh(y * RAD)) / RAD : y;
 const ppd = () => 2 * TILE * 2 ** state.zoom * state.scale / 360;
-const discRadius = () => Math.min(state.width, state.height) * .47 * state.disc.k;
+const fittedDiscDiameter = () => Math.min(state.width, state.height) * .94;
+const discRadius = () => fittedDiscDiameter() * state.disc.k / 2;
 const imageY = lat => state.height / 2 + (ordinate(state.centerLat) - ordinate(lat)) * ppd();
 const latitudeAt = sy => latitude(ordinate(state.centerLat) + (state.height/2 - sy) / ppd());
 
@@ -323,6 +317,23 @@ function fitView() {
     state.zoom=clamp(Math.round(Math.log2(fit*360/512)),0,2);
     state.scale=fit*360/(512*2**state.zoom);
     state.centerLon=state.centerLat=0;
+  }
+  clampCenter();
+  flushRender();
+  scheduleFeatures();
+  scheduleViewSave();
+}
+
+// Match the source to the canvas backing store, including its pixel budget.
+// On Mercator only the horizontal scale is uniform.
+function zoomToNative() {
+  if (!onDisc() && !atlasAvailable) return;
+  endInteraction();
+  if (onDisc()) {
+    state.disc.k = state.plate.size / (fittedDiscDiameter() * state.dpr);
+  } else {
+    state.zoom = atlasMaxLevel;
+    state.scale = atlasWidth / (worldSize().w * state.dpr);
   }
   clampCenter();
   flushRender();
@@ -480,18 +491,13 @@ function render(reuseLabels = false) {
   drawManualMarks();
   if (!state.fullscreen) drawMapMeasure();
   drawScaleBar();
-  const zoomLabel = $('zoom-label');
-  if (zoomLabel) {
-    // Magnification relative to the z0 tile grid: each zoom step doubles the
-    // number of map pixels on screen, so this is the factor a reader means by
-    // "how far in am I", not the raw tile-pixel scale.
-    const magnification = onDisc() ? state.disc.k : state.scale * 2 ** (state.zoom + 1);
-    const text = onDisc() ? `${magnification.toFixed(1)}×` : `z${state.zoom} · ${magnification.toFixed(1)}×`;
-    zoomLabel.textContent = text;
-    zoomLabel.dataset.factor = magnification.toFixed(1) + '×';
-    // Both readouts describe the view, even if it zoomed without a pointer move.
-    $('fact-zoom').textContent = text;
-    $('fact-zoom').title = '显示倍率 ' + magnification.toFixed(1) + '×';
+  const level = onDisc() ? '' : `z${state.zoom} · `;
+  const magnification = onDisc() ? state.disc.k : state.scale * 2 ** (state.zoom + 1);
+  const factor = magnification.toFixed(1) + '×';
+  for (const button of zoomButtons) {
+    const prefix = button.previousElementSibling;
+    if (prefix.textContent !== level) prefix.textContent = level;
+    if (button.textContent !== factor) button.textContent = factor;
   }
 }
 
@@ -634,6 +640,14 @@ function atlasRow(y, rows) {
   const top = Math.max(0,snapPixel(imageY(north)));
   const bottom = Math.min(snapPixel(state.height),snapPixel(imageY(north-degrees)));
   if (bottom <= top) return null;
+  // At 1:1, clip to whole source rows as well as whole destination pixels.
+  // Inverting the rounded screen boundary would otherwise blend adjacent rows.
+  if (!mercator() && Math.abs(ppd()*360*state.dpr-atlasWidth)<1e-6) {
+    const height = atlasWidth / (2 * rows);
+    const start = Math.round((top - imageY(north))*state.dpr) / height;
+    const length = Math.round((bottom - top)*state.dpr) / height;
+    return {top,bottom,strips:[{a:top,b:bottom,start,length}]};
+  }
   const strips=[];
   const step = mercator()
     ? Math.max(1, Math.floor(Math.sqrt(8*(state.interacting ? 1.4 : .18)*ppd()/RAD)))
@@ -968,7 +982,10 @@ function changeMap(mode) {
   if (mode==='ortho' && !state.plate) return;
   endInteraction();
   if (!onDisc()) {
-    state.flatProjection=state.projection;
+    if (mode==='ortho' && state.hashTimer) {
+      clearTimeout(state.hashTimer);
+      saveViewState();
+    }
     state.flatPosition={lon:state.centerLon,lat:state.centerLat};
   } else if (mode!=='ortho') {
     clearPlateCache();
@@ -976,8 +993,7 @@ function changeMap(mode) {
     state.centerLat=state.flatPosition.lat;
   }
   state.projection=mode;
-  const disc=onDisc();
-  $('projection').value=mode;
+  if (!onDisc()) state.flatProjection=mode;
   describeBase();
   labelView=null;
   labelPlacements=null;
@@ -1027,7 +1043,18 @@ function describeBase() {
   status.title=status.textContent;
   $('basemap').value=disc ? plate.id : 'sldem';
   $('basemap').disabled=empty;
-  $('projection').disabled=disc || empty;
+  const projection=$('projection');
+  projection.value=state.projection;
+  projection.disabled=empty;
+  for (const option of projection.options) {
+    option.disabled=option.value==='ortho' ? !availablePlates.size : !atlasAvailable;
+  }
+  for (const button of zoomButtons) {
+    button.disabled=empty;
+    button.title=empty ? '未找到可用底图' : mercator()
+      ? '双击按底图原始像素显示（100%，墨卡托按水平方向计算）'
+      : '双击按底图原始像素显示（100%）';
+  }
   $('export-map').disabled=empty;
   $('image-size').textContent=empty?'—':disc ? plate.size+' × '+plate.size : atlasWidth+' × '+atlasWidth/2;
   $('image-size').title=disc ? 'LROC WAC · NASA/GSFC/Arizona State University' : 'SLDEM2015 + LOLA，固定西向 12° 地形晕渲';
@@ -1036,15 +1063,28 @@ function describeBase() {
   $('source-label').textContent=empty?'—':disc ? 'LROC WAC · NASA/GSFC/ASU · DE440s' : 'SLDEM2015 + LOLA · DE440s';
 }
 
+function preferredPlateId() {
+  if (availablePlates.has(state.plate?.id)) return state.plate.id;
+  try {
+    const last=localStorage.getItem('lunarmap-static-last-plate');
+    if (availablePlates.has(last)) return last;
+  } catch { /* Storage may be disabled. */ }
+  // The service lists larger images first, preferring the tiled pyramid.
+  return availablePlates.keys().next().value;
+}
+
 function chooseBase(id) {
   if (id==='sldem') {
-    changeMap(state.flatProjection);
+    if (atlasAvailable) changeMap(state.flatProjection);
     return;
   }
   const plate=availablePlates.get(id);
   if (!plate) return;
   if (plate!==state.plate) clearPlateCache();
   state.plate=plate;
+  if (plate.remote) {
+    try { localStorage.setItem('lunarmap-static-last-plate',plate.id); } catch {}
+  }
   if (state.pendingDisc) state.disc=state.pendingDisc;
   state.pendingDisc=null;
   state.disc.k=clamp(state.disc.k,.6,Math.max(2,4*plate.size/Math.min(state.width,state.height)));
@@ -1076,7 +1116,7 @@ function installSources(info,rescan=false) {
   configureAtlas(info);
   if (rescan) for (const entry of state.tiles.values()) discardTile(entry);
   listChoices();
-  const first=availablePlates.keys().next().value;
+  const first=preferredPlateId();
   let wanted=rescan?current:'sldem';
   if (!rescan && state.pendingDisc) wanted=state.pendingPlateId || first;
   if (wanted!=='sldem' && !availablePlates.has(wanted)) wanted=first;
@@ -1173,7 +1213,11 @@ async function importLevels(files) {
 }
 
 function wireBases() {
-  $('projection').addEventListener('change', e=>changeMap(e.target.value));
+  $('projection').addEventListener('change', e=>{
+    const mode=e.target.value;
+    if (mode==='ortho') chooseBase(preferredPlateId());
+    else if (atlasAvailable) changeMap(mode);
+  });
   $('basemap').addEventListener('change',e=>chooseBase(e.target.value));
   const button=$('lroc-import'), input=$('lroc-file'), status=$('lroc-status');
   const scan=$('base-rescan');
@@ -1818,14 +1862,29 @@ function labelFontPx() {
   return Number.isFinite(typed) && typed >= 6 ? Math.min(64, typed) : 11;
 }
 
-/** Is this feature drawn as highlighted: selected, or in an emphasized class? */
+// The temporary group is independent of viewport fetches and saved layer settings.
+function isRelated(feature) {
+  return !!state.family?.members && feature.family_id === state.family.id;
+}
+
+function displayFeatures() {
+  if (!state.family?.members) return state.features;
+  if (!state.labels) return state.family.members;
+  return state.family.members.concat(state.features.filter(f => !isRelated(f)));
+}
+
+function emphasisRank(feature) {
+  if (isRelated(feature)) return 2;
+  return state.emphasis.has(feature.class) ? 1 : 0;
+}
+
 function featureHighlighted(feature) {
-  return !!feature && (state.selected === feature
-    || state.emphasis.has(feature.class));
+  return !!feature && (state.selected?.id === feature.id || emphasisRank(feature) > 0);
 }
 
 /** A class colour, or one text colour for every name. */
 function labelColourFor(feature) {
+  if (isRelated(feature)) return '#ffda85';
   if (!state.labelColour) return state.textColor || '#eef2ff';
   return LAYER_COLORS[feature.class] || '#c9d4e6';
 }
@@ -1906,6 +1965,7 @@ function labelFontFor(feature) {
  * anything else would be a different page from the one just opened.
  */
 function resetLabelSettings() {
+  clearFamily();
   const setValue = (id, value) => {
     const node = $(id);
     if (!node) return;
@@ -2037,16 +2097,16 @@ function drawFeatures() {
   state.labelHits = [];
   const reuse = selectionOnlyLayout && Array.isArray(labelPlacements);
   selectionOnlyLayout = false;
-  if (!state.labels) return;
   const classes = new Set(activeFeatureClasses());
-  if (!classes.size) return;
+  if ((!state.labels || !classes.size) && !state.family?.members) return;
   const visible = [];
-  for (const feature of state.features) {
-    if (!classes.has(feature.class)) continue;
-    if (!state.satellites && satelliteLetter(feature)) continue;
+  for (const feature of displayFeatures()) {
+    const rank = emphasisRank(feature);
+    const related = rank === 2;
+    if (!related && (!classes.has(feature.class)
+        || (!state.satellites && satelliteLetter(feature))
+        || Number(state.density[feature.class] ?? 1) <= 0)) continue;
     const tier = labelTier(feature);
-    const emphasized = state.emphasis.has(feature.class);
-    if (Number(state.density[feature.class] ?? 1) <= 0) continue;
     const pixels = featurePixels(feature);
     if (!pixels.screen.visible) continue;
     const centreVisible = pixels.screen.visible !== false && insideScreen(pixels.screen, 0);
@@ -2055,19 +2115,19 @@ function drawFeatures() {
     visible.push({
       feature, ...pixels, tier, anchor,
       partial: !centreVisible && !!anchor,
-      emphasized,
+      rank, related,
     });
   }
   const keep = densityGateSet(visible.map(item => item.feature));
   // Broad formations can share the view, such as two rings of the same basin.
   // Keep their names when each takes up a substantial part of the viewport.
   const majorDiameter = Math.min(state.width, state.height) / 3;
-  const items = visible.filter(item => densityPasses(item.feature, keep,
+  const items = visible.filter(item => item.related || densityPasses(item.feature, keep,
     Boolean(item.feature.outline) && item.diameterPx >= majorDiameter));
   // Emphasized classes are painted last so their markers sit above every
   // ordinary class; within each group the old tier/size order is unchanged.
   const markerItems = [...items].sort((left, right) =>
-    Number(left.emphasized) - Number(right.emphasized)
+    left.rank - right.rank
     || left.tier - right.tier
     || right.feature.diameter_km - left.feature.diameter_km);
   for (const item of markerItems) drawFeatureMarker(item);
@@ -2096,14 +2156,14 @@ function drawFeatures() {
   // Labels of emphasized classes are placed first: they reserve their space
   // before the ordinary captions, and the ordinary ones then avoid them.
   const labelItems = [...items].sort((left, right) =>
-    Number(right.emphasized) - Number(left.emphasized)
+    right.rank - left.rank
     || left.tier - right.tier
     || right.feature.diameter_km - left.feature.diameter_km);
   for (const item of labelItems) {
     if (item.tier === 0) continue;
     // The selected feature's name is part of the selection, so it is placed
     // even when the avoidance pass would have skipped it.
-    const chosen = item.feature === state.selected;
+    const chosen = item.feature.id === state.selected?.id;
     const placement = layoutFeatureLabel(item, occupied, chosen);
     if (!placement) continue;
     painted.push(placement);
@@ -2131,10 +2191,7 @@ function drawFeatures() {
   }
   // Paint the ordinary captions first and the emphasized class last, so an
   // emphasized name is literally on top as well as first in the layout.
-  const emphasizedPlacement = (placement) => !!placement.feature
-    && state.emphasis.has(placement.feature.class);
-  painted.sort((left, right) =>
-    Number(emphasizedPlacement(left)) - Number(emphasizedPlacement(right)));
+  painted.sort((left, right) => emphasisRank(left.feature) - emphasisRank(right.feature));
   for (const placement of painted) paintFeatureLabel(placement);
 }
 
@@ -2328,7 +2385,7 @@ function drawFeatureOutline(item) {
 function strokeRim(segments, feature) {
   // 彩色: the stroke follows the feature's class colour, the same one the name
   // uses; with 彩色 off the dedicated outline colour is the reader's choice.
-  const colour = state.labelColour
+  const colour = (isRelated(feature) || state.labelColour)
     ? labelColourFor(feature)
     : (state.outlineColor || labelColourFor(feature));
   const highlight = featureHighlighted(feature);
@@ -2676,8 +2733,8 @@ function drawFeatureMarker(item) {
   ctx.save();
   // 轮廓: the catalogue's own shape — circle, traced path or ring.  A feature
   // with no outline keeps its marker so it is still locatable.
-  if (state.outlines && (state.roundOutlines || feature.outline
-      || feature.class === 'basin') && state.outlineStyle !== 'none') {
+  if (item.related || (state.outlines && (state.roundOutlines || feature.outline
+      || feature.class === 'basin') && state.outlineStyle !== 'none')) {
     rimDrawn = drawFeatureOutline(item);
   }
   if (feature.class === 'statio') {
@@ -2742,12 +2799,12 @@ function layoutFeatureLabel(item, occupied, force = false) {
   if (!text) return null;
   const zoom = viewZoom();
   const pointVisible = POINT_CLASSES.has(feature.class) && zoom >= 2;
-  const visible = force || item.partial || densityIsMax() || zoom >= 3
+  const visible = force || item.related || item.partial || densityIsMax() || zoom >= 3
     || feature.diameter_km >= 45 || pointVisible;
   if (!visible) return null;
   const fontPx = labelFontFor(feature);
   ctx.save();
-  ctx.font = `${state.textBold ? '600 ' : ''}${fontPx}px "PingFang SC", system-ui, sans-serif`;
+  ctx.font = `${state.textBold || item.related ? '600 ' : ''}${fontPx}px "PingFang SC", system-ui, sans-serif`;
   ctx.textBaseline = 'middle';
   const width = ctx.measureText(text).width;
   const height = fontPx * 1.35;
@@ -2765,15 +2822,15 @@ function layoutFeatureLabel(item, occupied, force = false) {
   // when that ring is actually drawn.  Using the *apparent* radius when the
   // ring is off pushed names of large maria a whole feature away from their
   // point.
-  const ringDrawn = state.outlines
+  const ringDrawn = item.related || (state.outlines
     && (!!feature.outline || feature.class === 'basin')
-    && state.outlineStyle !== 'none';
+    && state.outlineStyle !== 'none');
   // Point features put their name immediately to the right of the locator, so
   // the first character is the one nearest the point.  The ring, when drawn, is
   // context rather than a no-go zone, so it no longer pushes the name a full
   // radius away.  A region's name still belongs across the formation, so that
   // branch keeps its centred first choice.
-  const gap = Math.max(3, item.marker || 4);
+  const gap = item.related ? Math.max(4, radius) : Math.max(3, item.marker || 4);
   const beside = [
     { x: screen.x + gap + 6, y: screen.y, align: 'left' },
     { x: screen.x + gap + 6, y: screen.y - height * 0.9, align: 'left' },
@@ -2791,7 +2848,7 @@ function layoutFeatureLabel(item, occupied, force = false) {
   // marker; its name belongs to the right of that marker, not centred on a
   // rim that was never drawn.
   const centredCrater = feature.class === 'crater' && ringDrawn
-    && radius >= 1.2;
+    && radius >= 1.2 && (!item.related || item.diameterPx >= Math.hypot(width, height) + 6);
   const attempts = REGION_LABEL_CLASSES.has(feature.class)
     ? [
       { x: screen.x, y: screen.y, align: 'center' },
@@ -2809,6 +2866,14 @@ function layoutFeatureLabel(item, occupied, force = false) {
         ...beside,
       ]
       : beside;
+  // Give crowded families extra leader positions before omitting a caption.
+  if (item.related) {
+    for (const step of [-1, 1, -2, 2, -3, 3, -4, 4]) {
+      const y = screen.y + step * (height + 2);
+      attempts.push({x: screen.x - gap - 6, y, align: 'right'},
+                    {x: screen.x + gap + 6, y, align: 'left'});
+    }
+  }
   for (const attempt of attempts) {
     const left = attempt.align === 'left' ? attempt.x
       : attempt.align === 'right' ? attempt.x - width : attempt.x - width / 2;
@@ -2978,14 +3043,16 @@ function placeFeatureLabel(item, occupied, force = false) {
 }
 
 function featureAt(sx, sy) {
+  if (!state.labels && !state.family?.members) return null;
   if (!screenToLonLat(sx,sy)) return null;
   const classes = new Set(activeFeatureClasses());
-  if (!classes.size) return null;
+  if (!classes.size && !state.family?.members) return null;
   let best = null;
   let bestDistance = Infinity;
-  for (const feature of state.features) {
-    if (!classes.has(feature.class)) continue;
-    if (!densityPasses(feature)) continue;
+  const keep = densityGateSet();
+  for (const feature of displayFeatures()) {
+    if (!isRelated(feature) && (!classes.has(feature.class)
+        || (!state.satellites && satelliteLetter(feature)) || !densityPasses(feature, keep))) continue;
     const pixels = featurePixels(feature);
     if (pixels.screen.visible === false) continue;
     const distance = Math.hypot(pixels.screen.x - sx, pixels.screen.y - sy);
@@ -2995,15 +3062,16 @@ function featureAt(sx, sy) {
       bestDistance = distance;
     }
   }
-  if (best) return best;
+  if (best && (!state.family?.members || isRelated(best))) return best;
   for (let index = state.labelHits.length - 1; index >= 0; index -= 1) {
     const hit = state.labelHits[index];
     if (sx >= hit.left - 2 && sx <= hit.right + 2
         && sy >= hit.top - 2 && sy <= hit.bottom + 2) {
-      return hit.feature;
+      if (isRelated(hit.feature) || !state.family?.members) return hit.feature;
+      if (!best) best = hit.feature;
     }
   }
-  return null;
+  return best;
 }
 
 /* ── selection and readouts ─────────────────────────────────────────────── */
@@ -3455,9 +3523,56 @@ function textDragMove(event) {
   renderSoon();
 }
 
+function syncFamilyButton() {
+  const button = $('highlight-related');
+  button.disabled = !state.selected?.family_id;
+  button.setAttribute('aria-pressed', String(!!state.family));
+  button.title = button.disabled ? '请选择有同组地貌的主坑或卫星坑'
+    : state.family ? '取消同组高亮，恢复原有标注设置'
+    : '临时突出显示视野内的主坑和同组卫星坑';
+}
+
+function clearFamily() {
+  if (state.family) {
+    state.family = null;
+    labelPlacements = null;
+  }
+  syncFamilyButton();
+}
+
+async function toggleFamily() {
+  if (state.family) {
+    clearFamily();
+    render();
+    return;
+  }
+  const id = state.selected?.family_id;
+  if (!id) return;
+  const group = {id, members: null};
+  state.family = group;
+  syncFamilyButton();
+  try {
+    const response = await fetch('/api/map/crater-family?' + new URLSearchParams({id}));
+    if (!response.ok) throw new Error();
+    const {features} = await response.json();
+    // A cancelled request must not restore an earlier selection.
+    if (state.family !== group) return;
+    if (!features?.length) throw new Error();
+    group.members = features;
+    labelPlacements = null;
+    render();
+  } catch {
+    if (state.family !== group) return;
+    clearFamily();
+    setStatus('相关地貌加载失败');
+  }
+}
+
 function selectFeature(feature) {
   state.selectedMark = null;
   state.selected = feature;
+  if (state.family && state.family.id !== feature?.family_id) clearFamily();
+  else syncFamilyButton();
   const panel = $('selection-info');
   if (!feature) {
     panel.className = 'selection-info empty';
@@ -3586,6 +3701,11 @@ function focusFeature(feature) {
 function updateFeatureCount() {
   const el = $('feature-count');
   if (el) {
+    if (state.family?.members) {
+      const count = state.labelHits.filter(hit => isRelated(hit.feature)).length;
+      el.textContent = `${state.labelHits.length} 个名称 · ${count} 个同组名称`;
+      return;
+    }
     el.textContent = state.featureTotal
       ? `${state.labelHits.length} 个名称 · ${state.featureTotal} 个候选地貌`
       : '无标注';
@@ -3820,6 +3940,15 @@ function updateLayerHint() {
   const layers = (state.layers?.layers || []).filter(layer => layer.type === 'features');
   const count = layers.filter(layer => state.active.has(layer.id)).length;
   $('class-count').textContent = `已选 ${count} / ${layers.length}`;
+}
+
+function refreshCraterCaptions() {
+  labelPlacements = null;
+  if (state.selected?.class === 'crater') {
+    const title = $('selection-info').querySelector('h3');
+    if (title) title.textContent = featureName(state.selected);
+  }
+  render();
 }
 
 function refreshLayerLanguage() {
@@ -4074,6 +4203,7 @@ function clearManualMarks() {
 
 function selectManualMark(mark) {
   state.selected = null;
+  clearFamily();
   setMapDisclosure($('map-window-info-fold'), true);
   state.selectedMark = mark;
   const panel = $('selection-info');
@@ -4173,13 +4303,12 @@ function endInteraction() {
 
 /** Start a pan drag on the map.  Shared by the left button and by the middle
  *  button, which pans even while the measuring tool owns the left one. */
-function beginStagePan(event, point) {
+function beginStagePan(event, clearOnClick = false) {
   beginInteraction();
-  const dragGeo = screenToLonLat(point.x, point.y);
   state.drag = {
     x: event.clientX, y: event.clientY,
     lon: state.centerLon, lat: state.centerLat, disc:{...state.disc},
-    geo: dragGeo,
+    pointerId: event.pointerId, clearOnClick,
   };
   stage.classList.add('dragging');
   stage.style.cursor = 'grabbing';
@@ -4195,12 +4324,13 @@ stage.addEventListener('pointerdown', (event) => {
   // The middle button pans even while 测量 is armed: a reader who is measuring
   // can still move the map without putting the tool away.
   if (event.button === 1) {
-    beginStagePan(event, point);
+    beginStagePan(event);
     return;
   }
   if (event.button !== 0) return;
   if (state.fullscreen) {
-    beginStagePan(event, point);
+    const blank = !!state.selected && !manualAt(point.x, point.y) && !featureAt(point.x, point.y);
+    beginStagePan(event, blank);
     return;
   }
   // 测量工具 owns the left button while it is armed: a drag draws, a press on
@@ -4237,7 +4367,8 @@ stage.addEventListener('pointerdown', (event) => {
     event.preventDefault();
     return;
   }
-  beginStagePan(event, point);
+  // An empty press may still turn into a pan. Only clear on release.
+  beginStagePan(event, !!state.selected && !measure.on);
 });
 
 stage.addEventListener('pointermove', (event) => {
@@ -4256,9 +4387,14 @@ stage.addEventListener('pointermove', (event) => {
   // A pan drag outranks the measuring tool: the middle button can start one
   // while 测量 is armed, and the picture has to follow it.
   if (state.drag && !state.manualDrag) {
+    if (event.pointerId !== state.drag.pointerId) return;
     if (geo) updatePositionReadout(geo.lon, geo.lat, point);
     const dx = event.clientX - state.drag.x;
     const dy = event.clientY - state.drag.y;
+    if (state.drag.clearOnClick) {
+      if (Math.hypot(dx, dy) < 3) return;
+      state.drag.clearOnClick = false;
+    }
     if (onDisc()) {
       state.disc.x=state.drag.disc.x-dx/discRadius();
       state.disc.y=state.drag.disc.y-dy/discRadius();
@@ -4346,7 +4482,8 @@ function endDrag(event) {
     flushRender();
     return;
   }
-  if (!state.drag) return;
+  const drag = state.drag;
+  if (!drag || event.pointerId !== drag.pointerId) return;
   state.drag = null;
   endInteraction();
   stage.classList.remove('dragging');
@@ -4354,6 +4491,11 @@ function endDrag(event) {
   stage.style.cursor = measure.on ? 'crosshair' : '';
   if (event && event.pointerId !== undefined) {
     try { stage.releasePointerCapture(event.pointerId); } catch (error) { /* noop */ }
+  }
+  if (drag.clearOnClick && event.type === 'pointerup' && event.button === 0
+      && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 3) {
+    selectFeature(null);
+    return;
   }
   flushRender();
   scheduleFeatures();
@@ -5026,6 +5168,13 @@ function wire() {
   };
   $('zoom-in').addEventListener('click', () => zoomCommand(1.6, true));
   $('zoom-out').addEventListener('click', () => zoomCommand(1 / 1.6, true));
+  for (const button of zoomButtons) {
+    button.addEventListener('dblclick', zoomToNative);
+    // Keyboard and assistive activations don't generate a double click.
+    button.addEventListener('click', event=>{
+      if (event.detail===0) zoomToNative();
+    });
+  }
   $('fit').addEventListener('click', fitView);
   if ($('manual-clear')) {
     $('manual-clear').addEventListener('click', clearManualMarks);
@@ -5079,6 +5228,7 @@ function wire() {
   $('classes-none').addEventListener('click', () => setAllLayers(false));
   const setLabels = (on) => {
     state.labels = on;
+    if (!on) clearFamily();
     $('labels-toggle').setAttribute('aria-pressed', String(on));
     render();
     updateFeatureCount();
@@ -5188,7 +5338,7 @@ function wire() {
       state.satelliteFull = full;
       button.setAttribute('aria-pressed', String(full));
       button.textContent = full ? 'A' : 'a';
-      render();
+      refreshCraterCaptions();
     });
   }
   if ($('label-satellites')) {
@@ -5200,7 +5350,7 @@ function wire() {
   if ($('label-crater-suffix')) {
     $('label-crater-suffix').addEventListener('change', (event) => {
       state.craterSuffix = !event.target.checked;
-      render();
+      refreshCraterCaptions();
     });
   }
   if ($('label-crater-emphasis')) {
@@ -5247,12 +5397,7 @@ function wire() {
     setLightNow();
     applyLightingSoon(true);
   });
-  $('light-from-map').addEventListener('click', () => {
-    $('light-lat').value = state.centerLat.toFixed(3);
-    $('light-lon').value = state.centerLon.toFixed(3);
-    updateMapHemispheres();
-    applyLightingSoon(true);
-  });
+  $('highlight-related').addEventListener('click', toggleFamily);
 
   const markInputs = Array.from(document.querySelectorAll('.mark-chip input'));
   const applyMarks = () => {

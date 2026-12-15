@@ -437,6 +437,21 @@ html[data-ui] .map-tools .moon-bar :is(.header-actions, .map-label-bar) button {
 }
 html[data-ui] .map-tools .header-actions :is(#zoom-in, #zoom-out) { font-size: 15px; }
 .map-tools #zoom-label { font: var(--ui-small) var(--ui-mono); }
+:is(#zoom-label, #fact-zoom) { white-space: nowrap; user-select: none; }
+:is(#zoom-label, #fact-zoom) .zoom-factor {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  vertical-align: baseline;
+  touch-action: manipulation;
+}
+:is(#zoom-label, #fact-zoom) .zoom-factor:enabled:is(:hover, :focus-visible) {
+  color: var(--accent-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 #map-measure { border-radius: 4px 0 0 4px; }
 html[data-ui] .map-tools .header-actions #measure-options {
   margin-left: -5px; width: var(--bar-control); padding: 0; border-left: 0; border-radius: 0 var(--ui-radius) var(--ui-radius) 0;
@@ -706,13 +721,25 @@ button.map-detail-toggle::before { order: 1; }
 .right-actions {
   flex: none;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  container-type: inline-size;
   gap: 5px;
   padding: 6px 8px;
   border-top: 1px solid var(--line);
   background: var(--panel);
 }
-.right-actions button { flex: 1 0 auto; padding: 4px 3px; font-size: 11px; white-space: nowrap; }
+.right-actions button {
+  min-height: 28px;
+  padding: 3px 2px;
+  font-size: 12px;
+  text-align: center;
+  line-height: 1.4;
+}
+.right-actions button:disabled { color: var(--faint); }
+@container (max-width: 168px) {
+  .right-actions button { font-size: 11px; padding-inline: 1px; }
+}
 
 .map-window[data-map-window="left"] .grid2 {
   display: grid;
@@ -1194,8 +1221,8 @@ body.map-fullscreen .map-shell {
 @container (max-width: 334px) {
   .map-tools #labels-toggle svg { display: none; }
   .map-tools :is(.header-actions, .header-view-actions) { gap: 2px; }
-  .map-tools #zoom-label { font-size: 0; }
-  .map-tools #zoom-label::after { content: attr(data-factor); font-size: 10px; }
+  .map-tools #zoom-label { font-size: 10px; }
+  .map-tools #zoom-label .zoom-level { display: none; }
   .map-tools .moon-bar { --bar-control: 26px; }
   html[data-ui] .map-tools .header-actions #measure-options { margin-left: -3px; width: 17px; }
 }
@@ -1359,7 +1386,7 @@ html[data-ui] .brand .map-version { font-size: 11px; }
   .lroc-controls { gap: 5px; margin-bottom: 6px; }
 }
 .map-window[data-map-window="left"] .grid2 > label,
-.right-actions button, .mark-bar .mark-chip { font-size: 12px; }
+.mark-bar .mark-chip { font-size: 12px; }
 @media (max-height: 650px) and (min-width: 1160px) and (pointer: fine) {
   .map-annotation-panes { top: calc(100% + 70px); max-height: calc(100dvh - 128px); }
   .annotation-fields + .annotation-fields { margin-top: 4px; }

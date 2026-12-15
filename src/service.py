@@ -2,6 +2,7 @@
 import gzip
 import json
 import math
+import re
 import unicodedata
 from typing import Any, Dict, List
 from pathlib import Path
@@ -59,6 +60,25 @@ def _fold_search(text: Any) -> str:
 MIN_ZOOM, MAX_ZOOM = 0, 8
 
 
+def _index_crater_families(features):
+    """Group exact catalogue names, independent of language and label settings."""
+    groups = {}
+    for row in features:
+        if row['class'] == 'crater':
+            parent = re.sub(r'\s+[A-Z]{1,2}$', '', row['name_en'].strip())
+            groups.setdefault(parent, []).append(row)
+    families = {}
+    for members in groups.values():
+        if len(members) < 2:
+            continue
+        # Some satellite groups have no primary crater in the catalogue.
+        key = str(members[0]['id'])
+        for row in members:
+            row['family_id'] = key
+        families[key] = members
+    return families
+
+
 class MapService:
     def __init__(self, root, resources=None):
         catalog = (resources or Path(root))/'data'/'catalog.json.gz'
@@ -71,6 +91,7 @@ class MapService:
         self.layers['feature_classes'] = [key for key in self.layers['feature_classes']
                                           if key not in _HIDDEN_FEATURE_CLASSES]
         self.full = [row for row in catalogue['features'] if row['class'] not in _HIDDEN_FEATURE_CLASSES]
+        self.crater_families = _index_crater_families(self.full)
         self.classes = {layer['id'] for layer in self.layers['layers'] if layer['type']=='features'}
         self.rows = [{k:v for k,v in row.items() if k != 'outline'} for row in self.full]
         self.names = [_fold_search(' '.join((r['name'], r['name_en'], r['name_zh']))) for r in self.rows]

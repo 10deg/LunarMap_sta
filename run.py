@@ -23,7 +23,7 @@ else:
 from basemaps import Basemaps
 from service import MapService
 
-VERSION = '0.3.3'
+VERSION = '0.3.4'
 MIME = {'map.js':'text/javascript; charset=utf-8', 'map.css':'text/css',
         'moon-ui.css':'text/css', 'tsukikage-logo.png':'image/png', 'index.html':'text/html; charset=utf-8'}
 
@@ -105,6 +105,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.answer(service.layers)
         if path == '/api/map/features':
             return self.answer(service.feature_query(params))
+        if path == '/api/map/crater-family':
+            members = service.crater_families.get(params.get('id'), [])
+            return self.answer({'features': members})
         if path == '/api/map/search':
             return self.answer(service.search(params))
         if path == '/api/map/observer':

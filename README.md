@@ -1,4 +1,4 @@
-# LunarMap static 0.3.3
+# LunarMap static 0.3.4
 
 LunarMap static 是基于 [Tsukikage](https://github.com/10deg/Tsukikage) 月面地图服务的衍生项目，保留离线地图浏览和观测计算。详见[致谢与数据来源](ACKNOWLEDGEMENTS.md)。
 
@@ -6,13 +6,21 @@ LunarMap static 是基于 [Tsukikage](https://github.com/10deg/Tsukikage) 月面
 
 ## Windows x64 便携版
 
-**[下载 Windows x64 便携版 0.3.3](https://github.com/10deg/LunarMap_sta/releases/download/v0.3.3/LunarMapStatic-0.3.3-Windows-x64.zip)**（约 70 MB） · [发布说明与 SHA-256](https://github.com/10deg/LunarMap_sta/releases/tag/v0.3.3)
+**[下载 Windows x64 便携版 0.3.4](https://github.com/10deg/LunarMap_sta/releases/download/v0.3.4/LunarMapStatic-0.3.4-Windows-x64.zip)**（约 70 MB） · [发布说明与 SHA-256](https://github.com/10deg/LunarMap_sta/releases/tag/v0.3.4)
 
 1. 将下载的 ZIP 完整解压到新文件夹。**只解压最外层一次**，保留 `_internal/app.zip` 和 `_internal/python313.zip` 原样。
 2. 双击 `LunarMapStatic.exe`，浏览器会打开离线地图。程序内置 **32,768 × 16,384 全月底图**（z0–z6）和 **2000–2050 年裁剪星历**，无需另装 Python 或下载地图。程序未签名。
 3. 在终端按 Ctrl+C 关闭服务。
 
 升级时请保留新版 `kernels` 下的星历和基础图包，只迁移自备的 `z7.atlas`、`z8.atlas` 或 LROC 原图。请勿将旧版 `_internal` 复制到新版目录。
+
+## 0.3.4 更新
+
+- **高亮相关地貌**。选中主坑或卫星坑，点击右下角「高亮相关地貌」，可一起查看视野内的同组环形坑。即使标注密度较低，也会临时补齐同组坑，优先显示名称和轮廓。再次点击可恢复原设置。该按钮取代「中心设为观测点」，右下角四个按钮的样式也已统一。
+- **单击空白处取消选中**。在浏览模式下，单击底图空白处可同时取消选中和高亮。拖动地图或进行测量时会保留选中状态。
+- **投影和底图双向切换**。有对应底图时，可直接选择投影。等距圆柱和墨卡托使用 SLDEM 全月图，正射投影使用 LROC 正面图。切换底图时，投影也会随之切换。
+- **按原始像素查看**。双击地图工具栏或右栏的倍率数字（例如「97.2×」），以视野中心为基准，让最高可用底图的 1 个像素对应 1 个画布像素。高分屏上会按实际画布像素计算，墨卡托按水平方向计算。
+- **卫星坑名称**。修正 76 条中文标注，名称与单字母或双字母之间统一留一个空格，例如「斯匹次卑尔根 A」「柏拉图 KA」。切换「环形坑省略“坑”」或字母显示方式时，选中对象的标题会同步更新。
 
 ## 0.3.3 更新
 
@@ -60,6 +68,7 @@ LunarMap static 是基于 [Tsukikage](https://github.com/10deg/Tsukikage) 月面
 ## 自动识别与切换
 
 - 启动时扫描 `kernels`，运行中新加底图可点「月面显示 → 重新扫描」。Windows 更换正在使用的地图前请先关闭程序。选择「底图」切换，同一浏览器、同一本机地址会记住上次选择和视角。底图不会被复制。没有底图也可以启动。
+- 如果安装了多张 LROC 图，切换到正射投影时优先恢复上次使用的影像，首次优先选用金字塔版。未安装对应底图的投影不可选。
 - 识别依据为文件内容，改名仍可使用。全月图核对容器范围、各层 LMN1 网格、索引和样本图块，完整单文件优先。100M 版检查 TIFF 结构、投影、月球半径、像素比例和定位点。请下载原文件，避免截图、裁剪或重新编码。
 - 「临时导入」支持选择一个 .lmap、原版全月 ZIP、一个或多个扩展文件或一张 LROC TIFF。临时文件仅在本页有效。长期使用请放入 `kernels`。
 

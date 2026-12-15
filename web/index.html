@@ -17,7 +17,7 @@
     <div class="brand moon-bar" title="LunarMap static">
       <img class="moon-mark" src="/static/tsukikage-logo.png" alt="">
       <h1>LunarMap static</h1>
-      <span class="map-version" id="map-version">0.3.3</span>
+      <span class="map-version" id="map-version">0.3.4</span>
       <button class="map-icon-button ghost" type="button" id="map-layout-reset" title="恢复默认工作区布局" aria-label="恢复默认工作区布局">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM8 5v14m8-14v14"/></svg>
       </button>
@@ -95,7 +95,7 @@
       </header>
       <div class="map-window-body" id="map-display">
         <label class="field projection-field"><span>底图</span>
-          <select id="basemap">
+          <select id="basemap" title="全月图恢复上次平面投影，LROC 正面图使用正射投影">
             <option value="sldem">SLDEM + LOLA</option>
             <option value="lroc" disabled>LROC Low Sun</option>
           </select>
@@ -107,12 +107,12 @@
           <input id="lroc-file" type="file" multiple hidden>
         </div>
         <output id="lroc-status" role="status" hidden></output>
-        <label class="field projection-field" title="墨卡托显示南北纬 85° 之间。LROC 正面图固定使用正射投影。">
+        <label class="field projection-field" title="等距圆柱和墨卡托切换至全月图，正射切换至上次使用的 LROC 正面图。墨卡托显示南北纬 85° 之间。">
           <span>投影</span>
           <select id="projection">
             <option value="equirect">等距圆柱</option>
             <option value="mercator">墨卡托</option>
-            <option value="ortho" hidden disabled>正射 · 月球正面</option>
+            <option value="ortho" disabled>正射 · 月球正面</option>
           </select>
         </label>
         <label class="field" title="只调整底图亮度，不影响地貌标注">
@@ -331,7 +331,7 @@
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8v9h18V8M9 12v5m6-5v5"/></svg>
             </button>
             <button id="zoom-out" aria-label="缩小" title="缩小">−</button>
-            <span id="zoom-label" title="瓦片层级与视图放大倍数">1×</span>
+            <span id="zoom-label"><span class="zoom-level"></span><button id="zoom-factor" class="zoom-factor" type="button" disabled title="双击按底图原始像素显示（100%）">1×</button></span>
             <button id="zoom-in" aria-label="放大" title="放大">+</button>
             <div class="header-view-actions">
               <button class="ghost mini map-icon-button" id="fit"
@@ -437,17 +437,18 @@
           <dl class="facts" id="position-info">
             <dt>经度</dt><dd id="fact-lon">—</dd>
             <dt>纬度</dt><dd id="fact-lat">—</dd>
-            <dt>缩放</dt><dd id="fact-zoom">—</dd>
+            <dt>缩放</dt><dd id="fact-zoom"><span class="zoom-level"></span><button id="fact-zoom-factor" class="zoom-factor" type="button" disabled title="双击按底图原始像素显示（100%）">1×</button></dd>
           </dl>
 
         </div>
 
 
         <div class="right-actions" id="right-actions">
-          <button class="ghost mini" id="map-copy-link" title="复制带当前视角坐标的链接">复制视图链接</button>
-          <button id="copy-coords" title="复制鼠标所在位置的月面坐标">复制坐标</button>
-          <button id="clear-selection" title="取消当前选中的地貌">取消选中</button>
-          <button id="light-from-map" title="把观测点设为当前地图中心">中心设为观测点</button>
+          <button type="button" id="map-copy-link" title="复制带当前视角坐标的链接">复制视图链接</button>
+          <button type="button" id="copy-coords" title="复制鼠标所在位置的月面坐标">复制坐标</button>
+          <button type="button" id="clear-selection" title="取消当前选中的地貌">取消选中</button>
+          <button type="button" id="highlight-related" aria-pressed="false" disabled
+                  title="请选择有同组地貌的主坑或卫星坑">高亮相关地貌</button>
         </div>
       </div>
     </section>
