@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   release:
-    if: github.repository == '10deg/LunarMap_sta' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Publish Windows package from v0.3.2')
+    if: github.repository == '10deg/LunarMap_sta' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Publish Windows package from v0.3.3')
     runs-on: windows-2022
     timeout-minutes: 20
     permissions:
@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: refs/tags/v0.3.2
+          ref: refs/tags/v0.3.3
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -26,14 +26,27 @@ jobs:
           python -m pip install ziglang==0.14.1
           $zig = python -c "import ziglang,pathlib; print(pathlib.Path(ziglang.__file__).parent/'zig.exe')"
           python -B packaging/windows.py --zig "$zig"
-      - name: Verify bundled overview and no user maps
+      - name: Verify portable layout and bundled data
+        shell: python
         run: |
-          Expand-Archive dist/LunarMapStatic-0.3.2-Windows-x64.zip -DestinationPath check
-          foreach ($line in Get-Content SHA256SUMS) {
-            $expected, $relative = $line -split '\s+', 2
-            $actual = (Get-FileHash "check/LunarMapStatic/$relative" -Algorithm SHA256).Hash
-            if ($actual -ne $expected) { throw "Unexpected data in package: $relative" }
-          }
+          import hashlib
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          root = Path("check/LunarMapStatic")
+          with ZipFile("dist/LunarMapStatic-0.3.3-Windows-x64.zip") as package:
+              assert len(package.namelist()) == 66
+              package.extractall(root.parent)
+          with ZipFile(root / "_internal/app.zip") as app:
+              assert app.testzip() is None
+              for path in ("web/index.html", "web/map.css", "web/map.js", "run.py"):
+                  assert app.read(path) == Path(path).read_bytes(), path
+              for line in Path("SHA256SUMS").read_text().splitlines():
+                  expected, path = line.split(maxsplit=1)
+                  data = app.read(path) if path.startswith("data/") else (root / path).read_bytes()
+                  assert hashlib.sha256(data).hexdigest() == expected, path
+      - name: Smoke-test Windows x64 executable
+        run: |
           $app = Start-Process -FilePath "$PWD/check/LunarMapStatic/LunarMapStatic.exe" -ArgumentList '--no-browser','--port','18794' -PassThru
           try {
             for ($i=0; $i -lt 45; $i++) {
@@ -43,7 +56,11 @@ jobs:
                 break
               } catch { Start-Sleep 1 }
             }
-            if ($health.version -ne '0.3.2' -or $health.feature_count -ne 10612 -or ($health.levels -join ',') -ne '0,1,2,3,4,5,6' -or $health.size[0] -ne 32768 -or $health.size[1] -ne 16384 -or $health.plates.Count) { throw 'Unexpected health check' }
+            if ($health.version -ne '0.3.3' -or $health.feature_count -ne 10561 -or ($health.levels -join ',') -ne '0,1,2,3,4,5,6' -or $health.size[0] -ne 32768 -or $health.size[1] -ne 16384 -or $health.plates.Count) { throw 'Unexpected health check' }
+            $layers = Invoke-RestMethod http://127.0.0.1:18794/api/map/layers
+            if ($layers.feature_classes -contains 'libration') { throw 'Unexpected libration targets' }
+            $page = Invoke-WebRequest http://127.0.0.1:18794/
+            if ($page.Content -notmatch 'id="map-version">0\.3\.3<') { throw 'Unexpected packaged page' }
             $obs = Invoke-RestMethod 'http://127.0.0.1:18794/api/map/observer?when=2050-12-31T12:00:00Z&lat=30&lon=120'
             if ($obs.moon.distance_km -lt 300000) { throw 'Ephemeris check failed' }
           } finally {
@@ -53,18 +70,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $file = 'dist/LunarMapStatic-0.3.2-Windows-x64.zip'
+          $file = 'dist/LunarMapStatic-0.3.3-Windows-x64.zip'
           $digest = (Get-FileHash $file -Algorithm SHA256).Hash.ToLower()
           $notes = @"
-          **解压后直接运行 LunarMapStatic.exe 即可离线浏览全月。** 支持 Windows x64，无需安装 Python，程序未签名。
+          **Windows x64 便携版** · 将下载的 ZIP 解压到新文件夹，双击 LunarMapStatic.exe。保留 _internal 中的两个 ZIP 原样。无需安装 Python，程序未签名。
 
-          - 新增内置 z6，默认提供第 1–7 层全月底图（32,768 × 16,384），支持等距圆柱与墨卡托。
-          - 内置 9.82 MB 的日地月裁剪星历，观测时间支持 2000–2050 年。
-          - 第 8、9 层（z7、z8）未随版本发布。已有扩展层的用户可任选文件放入 kernels，程序自动跳过缺失层。
+          - 采用部分打包，解压后从 499 个文件减至 66 个，启动时直接读取包内资源。
+          - 修正卫星坑字母模式误缩写着陆点名称的问题。隐藏 51 条天平动目标，保留地名库、天平动点和观测数值。
+          - 窄栏时间按钮按分钟、小时、天、周上下对齐，统一右栏标题样式。
 
-          升级时请保留新版基础包和星历，无需再复制 z6.atlas。详见 [安装说明与可选 LROC 影像](https://github.com/10deg/LunarMap_sta/blob/v0.3.2/README.md)。
+          内置 z0–z6 全月底图（32,768 × 16,384）和 2000–2050 年裁剪星历。升级时只迁移自备的 z7.atlas、z8.atlas 和 LROC 原图到新版 kernels。详见[安装说明与可选影像](https://github.com/10deg/LunarMap_sta/blob/v0.3.3/README.md)。
 
           Windows ZIP SHA-256
           $digest
           "@
-          gh release create v0.3.2 $file --verify-tag --title 'LunarMap static 0.3.2' --notes "$notes"
+          gh release create v0.3.3 $file --verify-tag --title 'LunarMap static 0.3.3' --notes "$notes"

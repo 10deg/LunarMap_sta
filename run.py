@@ -8,14 +8,22 @@ import re
 import sys
 from urllib.parse import parse_qsl, urlsplit
 import webbrowser
+import zipfile
+import zipimport
 
-ROOT = Path(sys.executable if getattr(sys,'frozen',False) else __file__).resolve().parent
-if not getattr(sys,'frozen',False):
-    sys.path.insert(0,str(ROOT/'src'))
+if isinstance(__loader__, zipimport.zipimporter):
+    import _portable
+    ROOT = _portable.runtime.parent
+    RESOURCES = zipfile.Path(__loader__.archive)
+else:
+    ROOT = Path(sys.executable if getattr(sys,'frozen',False) else __file__).resolve().parent
+    RESOURCES = ROOT
+    if not getattr(sys,'frozen',False):
+        sys.path.insert(0,str(ROOT/'src'))
 from basemaps import Basemaps
 from service import MapService
 
-VERSION = '0.3.2'
+VERSION = '0.3.3'
 MIME = {'map.js':'text/javascript; charset=utf-8', 'map.css':'text/css',
         'moon-ui.css':'text/css', 'tsukikage-logo.png':'image/png', 'index.html':'text/html; charset=utf-8'}
 
@@ -76,7 +84,7 @@ class Handler(BaseHTTPRequestHandler):
         if path in ('/','/index.html') or path.startswith('/static/'):
             asset = path[8:] if path.startswith('/static/') else 'index.html'
             mime = MIME[asset]
-            return self.send_data((ROOT/'web'/asset).read_bytes(),mime)
+            return self.send_data((RESOURCES/'web'/asset).read_bytes(),mime)
         if path == '/api/map/basemaps':
             if params.get('rescan') == '1':
                 self.server.maps = Basemaps(ROOT/'kernels')
@@ -115,7 +123,7 @@ class LocalServer(ThreadingHTTPServer):
 
 def create_server(port, verbose=False):
     maps = Basemaps(ROOT/'kernels')
-    service = MapService(ROOT)
+    service = MapService(ROOT, RESOURCES)
     httpd = LocalServer(('127.0.0.1',port),Handler)
     httpd.maps = maps
     httpd.service = service

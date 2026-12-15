@@ -7,6 +7,9 @@ from typing import Any, Dict, List
 from pathlib import Path
 import orbit
 
+# Hide the observing list only. The lunar libration calculation is independent.
+_HIDDEN_FEATURE_CLASSES = frozenset({'libration'})
+
 _MIN_DIAMETER_BY_ZOOM = {
     0: 40.0, 1: 25.0, 2: 15.0, 3: 8.0, 4: 4.0, 5: 2.0, 6: 1.0,
     7: 0.5, 8: 0.0, 9: 0.0, 10: 0.0, 11: 0.0, 12: 0.0,
@@ -14,7 +17,7 @@ _MIN_DIAMETER_BY_ZOOM = {
 #: Classes that are meaningful even when the feature is a point, so the size
 #: filter above must not drop them.
 _POINT_CLASSES = frozenset({
-    "statio", "lunar100", "libration", "impact", "albedo", "imp", "other",
+    "statio", "lunar100", "impact", "albedo", "imp", "other",
     # Named tracts are large, but a small lake in a close-up must not be
     # dropped by the diameter floor before the client can weigh it.
     "mare", "lacus", "sinus", "palus",
@@ -24,7 +27,7 @@ _POINT_CLASSES = frozenset({
 #: both pages on the same first paint.
 DEFAULT_OFF_CLASSES = frozenset({
     "basin", "dome", "pit", "pyroclastic", "imp", "impact",
-    "lunar100", "libration", "other",
+    "lunar100", "other",
 })
 
 
@@ -57,12 +60,17 @@ MIN_ZOOM, MAX_ZOOM = 0, 8
 
 
 class MapService:
-    def __init__(self, root):
-        with gzip.open(Path(root)/'data/catalog.json.gz', 'rt', encoding='utf8') as f:
+    def __init__(self, root, resources=None):
+        catalog = (resources or Path(root))/'data'/'catalog.json.gz'
+        with catalog.open('rb') as raw, gzip.open(raw, 'rt', encoding='utf8') as f:
             catalogue = json.load(f)
         self.layers = catalogue['layers']
         self.layers['max_zoom'] = MAX_ZOOM
-        self.full = catalogue['features']
+        self.layers['layers'] = [layer for layer in self.layers['layers']
+                                 if layer['id'] not in _HIDDEN_FEATURE_CLASSES]
+        self.layers['feature_classes'] = [key for key in self.layers['feature_classes']
+                                          if key not in _HIDDEN_FEATURE_CLASSES]
+        self.full = [row for row in catalogue['features'] if row['class'] not in _HIDDEN_FEATURE_CLASSES]
         self.classes = {layer['id'] for layer in self.layers['layers'] if layer['type']=='features'}
         self.rows = [{k:v for k,v in row.items() if k != 'outline'} for row in self.full]
         self.names = [_fold_search(' '.join((r['name'], r['name_en'], r['name_zh']))) for r in self.rows]
@@ -75,6 +83,8 @@ class MapService:
         }
         if not classes:
             classes = self.classes - DEFAULT_OFF_CLASSES
+        else:
+            classes &= self.classes
         west = _finite(query.get("west"), -180.0)
         east = _finite(query.get("east"), 180.0)
         south = _finite(query.get("south"), -90.0)

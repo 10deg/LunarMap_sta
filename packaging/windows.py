@@ -54,25 +54,46 @@ def assemble(folder, cache, zig):
     runtime.mkdir(parents=True)
     subprocess.run([zig,'cc','-target','x86_64-windows-gnu','-Os','-s','-municode',
                     str(ROOT/'packaging/windows_launcher.c'),'-o',str(folder/'LunarMapStatic.exe')],check=True)
-    for name in DEPS:
-        with zipfile.ZipFile(cache/name) as z:
-            for member in z.infolist():
-                parts=Path(member.filename).parts
-                if 'tests' in parts or member.filename in ('python.exe','pythonw.exe','python.cat'):
-                    continue
-                z.extract(member,runtime)
-    (runtime/'python313._pth').write_bytes(b'python313.zip\r\n.\r\n..\r\n')
-    for name in [*assets(), Path('run.py')]:
-        target=folder/name
-        target.parent.mkdir(parents=True,exist_ok=True)
-        shutil.copyfile(ROOT/name,target)
-    guide=(ROOT/'README.md').read_text(encoding='utf-8').split('## 启动')[0]
+    # app.zip is directly readable by zipimport and zipfile. Windows loads
+    # DLLs and native extensions from real paths, so keep them outside.
+    with zipfile.ZipFile(runtime/'app.zip','w',zipfile.ZIP_DEFLATED,compresslevel=6) as app:
+        app.write(ROOT/'run.py','run.py')
+        app.write(ROOT/'packaging/_portable.py','_portable.py')
+        for source in sorted((ROOT/'src').rglob('*.py')):
+            app.write(source,source.relative_to(ROOT/'src'))
+        for name in DEPS:
+            with zipfile.ZipFile(cache/name) as z:
+                for member in z.infolist():
+                    path=Path(member.filename)
+                    if member.is_dir() or 'tests' in path.parts:
+                        continue
+                    if name=='python.zip':
+                        if path.name not in ('python.exe','pythonw.exe','python.cat','python313._pth'):
+                            z.extract(member,runtime)
+                    elif path.suffix.lower() in ('.pyd','.dll'):
+                        if not path.name.split('.')[0].endswith('_tests'):
+                            z.extract(member,runtime)
+                    elif (path.suffix=='.py' and path.name!='conftest.py'
+                          or path.parts[0].endswith('.dist-info')
+                          or path.name.upper().startswith('LICENSE')):
+                        app.writestr(member.filename,z.read(member))
+        for name in assets():
+            if name.parts[0]=='web':
+                app.write(ROOT/name,name)
+            elif name.parts[0]=='data':
+                app.write(ROOT/name,name,compress_type=zipfile.ZIP_STORED)
+            else:
+                target=folder/name
+                target.parent.mkdir(parents=True,exist_ok=True)
+                shutil.copyfile(ROOT/name,target)
+    (runtime/'python313._pth').write_bytes(b'python313.zip\r\napp.zip\r\n.\r\n')
+    guide=(ROOT/'README.md').read_text(encoding='utf-8').partition('## 启动源码版')[0]
     shutil.copytree(ROOT/'licenses',folder/'licenses')
     (folder/'README.md').write_text(guide,encoding='utf-8')
-    for source in (ROOT/'src').rglob('*.py'):
-        target=folder/source.relative_to(ROOT)
-        target.parent.mkdir(parents=True,exist_ok=True)
-        shutil.copyfile(source,target)
+    with zipfile.ZipFile(runtime/'app.zip') as app:
+        if app.testzip() or any(n.lower().endswith(('.dll','.pyd','.atlas','.lmap','.tif','.tiff'))
+                                for n in app.namelist()):
+            raise ValueError('Unexpected or damaged app.zip member')
     if {p.name for p in (folder/'kernels').iterdir()}!=set(KERNELS):
         raise ValueError('Unexpected kernels content')
     for p in folder.rglob('*'):
@@ -92,7 +113,7 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument('--zig',default='zig')
     p.add_argument('--cache',type=Path)
-    p.add_argument('--out',type=Path,default=ROOT/'dist/LunarMapStatic-0.3.2-Windows-x64.zip')
+    p.add_argument('--out',type=Path,default=ROOT/'dist/LunarMapStatic-0.3.3-Windows-x64.zip')
     args=p.parse_args()
     dest=args.out.resolve()
     dest.parent.mkdir(parents=True,exist_ok=True)

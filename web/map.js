@@ -57,7 +57,8 @@ const $ = (id) => document.getElementById(id);
 
 /** The IAU letter of a satellite crater, or an empty string. */
 function satelliteLetter(feature) {
-  const match = /\s([A-Z]{1,2})$/.exec(String(feature && feature.name_en || '').trim());
+  if (feature?.class !== 'crater') return '';
+  const match = /\s([A-Z]{1,2})$/.exec(String(feature.name_en || '').trim());
   return match ? match[1] : '';
 }
 

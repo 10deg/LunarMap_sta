@@ -1,4 +1,4 @@
-# LunarMap static 0.3.2
+# LunarMap static 0.3.3
 
 LunarMap static 是基于 [Tsukikage](https://github.com/10deg/Tsukikage) 月面地图服务的衍生项目，保留离线地图浏览和观测计算。详见[致谢与数据来源](ACKNOWLEDGEMENTS.md)。
 
@@ -6,11 +6,20 @@ LunarMap static 是基于 [Tsukikage](https://github.com/10deg/Tsukikage) 月面
 
 ## Windows x64 便携版
 
-**[下载 Windows x64 便携版 0.3.2](https://github.com/10deg/LunarMap_sta/releases/download/v0.3.2/LunarMapStatic-0.3.2-Windows-x64.zip)**（约 72 MB） · [发布说明与 SHA-256](https://github.com/10deg/LunarMap_sta/releases/tag/v0.3.2)
+**[下载 Windows x64 便携版 0.3.3](https://github.com/10deg/LunarMap_sta/releases/download/v0.3.3/LunarMapStatic-0.3.3-Windows-x64.zip)**（约 70 MB） · [发布说明与 SHA-256](https://github.com/10deg/LunarMap_sta/releases/tag/v0.3.3)
 
-解压整个 ZIP，双击 `LunarMapStatic.exe`，浏览器会打开离线地图。程序内置 **32,768 × 16,384 全月底图**（第 1–7 层）和 **2000–2050 年裁剪星历**，无需另装 Python 或下载地图。程序未签名。在终端按 Ctrl+C 关闭服务。
+1. 将下载的 ZIP 完整解压到新文件夹。**只解压最外层一次**，保留 `_internal/app.zip` 和 `_internal/python313.zip` 原样。
+2. 双击 `LunarMapStatic.exe`，浏览器会打开离线地图。程序内置 **32,768 × 16,384 全月底图**（z0–z6）和 **2000–2050 年裁剪星历**，无需另装 Python 或下载地图。程序未签名。
+3. 在终端按 Ctrl+C 关闭服务。
 
-从旧版升级时，请解压到新文件夹。保留新版 `kernels` 下的星历和基础图包，只迁移自备的 `z7.atlas`、`z8.atlas` 或 LROC 原图。新版已包含 `z6`，无需单独复制。
+升级时请保留新版 `kernels` 下的星历和基础图包，只迁移自备的 `z7.atlas`、`z8.atlas` 或 LROC 原图。请勿将旧版 `_internal` 复制到新版目录。
+
+## 0.3.3 更新
+
+- Windows 版采用部分打包，解压后从 0.3.2 的 499 个文件减至 **66 个**。程序直接读取包内的 Python 模块、网页和地名库，启动时无需整包解压。原生库和 `kernels` 文件仍独立存放。
+- 「卫星坑只显示字母」仅作用于卫星坑。阿波罗 15 号 S-IVB 撞击点等地名保留完整名称。
+- 地貌分类、搜索和地图标注隐藏 51 条「天平动目标」。原始地名库、几何标注里的天平动点和月球信息中的天平动数值均保留。
+- 左栏较窄时，时间按钮从左到右按分钟、小时、天、周排列，上排减、下排加。「选中对象」标题与其他栏对齐。
 
 ## 观测时间
 
@@ -72,7 +81,7 @@ LunarMap static 是基于 [Tsukikage](https://github.com/10deg/Tsukikage) 月面
 | 安装第 9 层后的全月底图 | 等距圆柱，东经为正，北向上，184320 × 92160，512 像素/度。SLDEM2015 与极区 LOLA 拼接，低分辨率反照率调色，固定西向 12° 晕渲 |
 | z8 | 256 列 × 128 行，每块 720 × 720，AVIF Q46，libaom speed 6 |
 | z0–7 | 每块 256 × 256，AVIF Q45，speed 5。z7 与 z8 地址对应同一范围 |
-| 名录 | 10,612 条地貌，9,096 条含轮廓，9,085 条含命名资料。源数据缺失字段保留空值 |
+| 名录 | 地名库保留 10,612 条记录，界面显示 21 类、10,561 条。其中 9,096 条含轮廓，9,085 条含命名资料 |
 | 星历 | DE440s 日地月裁剪版等 7 个本地 SPICE 文件，2000–2050 年 |
 
 内置第 7 层的赤道采样间距约 333.1 m，选装第 9 层后约 59.2 m。实际可辨细节受地形源、反照率、晕渲和有损压缩影响。等距圆柱在高纬有拉伸，极区原始条纹可能可见。未分发运行时 DEM、地形剖面、实时光照、照片库、栅格叠加层或可旋转的三维球体。
