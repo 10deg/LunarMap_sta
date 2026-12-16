@@ -2,7 +2,7 @@
 
 LunarMap Static 是 [Tsukikage](https://github.com/10deg/Tsukikage) 离线月面地图服务的衍生项目，去除了高程数据及相关功能，改为静态底图，以满足低运算需求的使用场景，也方便衍生体积更小巧的版本。此地图支持浏览全月地形晕渲图和 LROC 实拍拼图，搜索中英文地名、查看地貌轮廓和观测信息、测量球面距离及导出 PNG。
 
-LunarMap Lite 是 LunarMap Static 的分支项目，目标是将软件集成为单个可运行文件，在保留足够分辨率与底图质量的前提下，舍弃部分功能，将软件体积压缩。
+LunarMap Lite 是 LunarMap Static 的轻量分支，省去星历功能，随包附带全月晕渲图和月球正背面实拍图。解压后可直接用浏览器打开，Windows x64 用户也可通过随附的启动器自动加载底图。
 
 ## 特别致谢
 
@@ -20,24 +20,41 @@ LunarMap Lite 是 LunarMap Static 的分支项目，目标是将软件集成为�
 - 选中地貌后，详情在浮窗中显示。拖动标题栏可移动窗口，图钉按钮可固定位置。右下角显示经纬度，可一键复制。
 - Static 的观测时间和月相摘要在右下角。点击相应摘要可展开观测信息或月球信息。点击右上角箭头收起顶栏时，两栏一并隐藏，经纬度仍可见。再次展开顶栏后，两栏恢复为摘要。Lite 仅保留经纬度和复制按钮。
 
-## Windows x64 版下载
+## 下载与启动
 
-Windows x64 系统可选择两个版本，都支持离线搜索、地貌标注、测量和 PNG 导出。请使用支持 AVIF 的新版浏览器。Windows 程序未签名，无需另装 Python。
+两个版本都支持离线搜索、地貌标注、测量和 PNG 导出。请使用支持 AVIF 的新版浏览器。Windows 程序未签名，无需另装 Python。
 
 | 版本 | 全月底图 | LROC 正面与月背 | 观测信息 |
 |---|---|---|---|
-| [Static 版 ZIP](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.1/LunarMapStatic-0.4.1-Windows-x64.zip) | z0–z5，16,384 × 8,192，约 666 m/px | 自备 TIFF | 2000–2050 年星历 |
-| [Lite 单文件 EXE](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.1/LunarMapLite-0.4.1-Windows-x64.exe) | 21,824 × 10,912，约 500 m/px | 内置双面 64P | 无星历 |
+| [Static Windows x64 ZIP](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.1/LunarMapStatic-0.4.1-Windows-x64.zip) | z0–z5，16,384 × 8,192，约 666 m/px | 自备 TIFF | 2000–2050 年星历 |
+| [Lite 跨平台 ZIP](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.1/LunarMapLite-0.4.1-Kernels-Launcher-x64.zip) | 21,824 × 10,912，约 500 m/px | 内置双面 64P | 无星历 |
 
 [0.4.1 发布说明与 SHA-256](https://github.com/10deg/LunarMap_sta/releases/tag/v0.4.1)
 
 ### Lite 版
 
-双击 `LunarMapLite-0.4.1-Windows-x64.exe`，程序会在 `%LOCALAPPDATA%\LunarMapLite` 展开本地页面，再由系统默认浏览器打开。首次运行请预留约 110 MB 空间。无需启动本地服务。
+**先完整解压 ZIP**（约 79 MB），保留以下目录结构。Windows 启动器和 HTML 共用同一份底图。
 
-启动后会保留一个可最小化的窗口，显示页面路径、启动状态和错误信息。可点击「重新打开地图」或「打开目录」，也可选中诊断信息后按 Ctrl+C 复制。点击「退出」或关闭窗口可结束启动器。已打开的地图仍可离线使用，关闭对应的浏览器标签页即可结束浏览。
+```text
+LunarMapLauncher.exe          Windows x64 可选启动器
+LunarMapLite.html             跨平台地图页面
+kernels/
+├── SLDEM-500m-Q80.lmap       全月晕渲图
+├── LROC-near-64P-Q70.lroc    正面晨光图
+└── LROC-far-64P-Q70.lroc     月背暮光图
+```
 
-顶栏可直接切换底图与投影，选中地貌时打开详情浮窗。全月图最高层为 AVIF Q80，LROC 正面晨光和月背暮光拼图为 64P Q70，每面 7,334 × 7,334 像素。只需下载一个 EXE。下文的 `kernels` 目录、图层扩展和星历配置适用于 Static。Lite 也支持临时导入 Static 版适配的各种底图。
+- **Windows x64 自动加载**　双击 `LunarMapLauncher.exe`，默认浏览器会自动打开地图并读取同级的 `kernels`。启动器仅在本机运行服务，刷新页面无需重选目录。看图时请保持启动器运行，可最小化窗口。点击「重新打开地图」可再次打开页面，点击「打开 kernels」可管理底图。点击「退出」或关闭窗口后，页面将无法继续读取新图块。
+- **直接打开 HTML（macOS、Linux、Windows）**　双击 `LunarMapLite.html`，点击「选择 kernels 文件夹」，选中解压后的 `kernels`。若浏览器不支持选择文件夹，点击「选择底图文件」，一次选中所需的基础图和扩展文件。文件仅在本机读取。刷新或重新打开页面后需再次选择。
+
+#### Lite 扩展底图
+
+保留随包的三个文件，把扩展文件直接放在 `kernels` 内，与 `.lmap`、`.lroc` 并列，无需改名或解包。Lite 不需要星历文件。
+
+- **全月晕渲图**　默认最高层为 500 m/px、AVIF Q80。可[下载 z6.atlas](https://raw.githubusercontent.com/10deg/LunarMap_sta/v0.4.1/kernels/z6.atlas)（85.76 MB，约 333 m/px），保存为 `kernels/z6.atlas`。已有 `z7.atlas`（约 167 m/px）或 `z8.atlas`（约 59 m/px）也可直接添加，允许跳过中间层。z7、z8 需自备。放大地图后程序会按比例自动选层。
+- **LROC 实拍图**　随包的两张 64P Q70 影像各为 7,334 × 7,334 像素。需要更高分辨率时，可从[正面晨光](https://data.lroc.im-ldi.com/lroc/view_rdr_product/WAC_ROI_NEARSIDE_DAWN_O000N0000_100M)或[月背暮光](https://data.lroc.im-ldi.com/lroc/view_rdr_product/WAC_ROI_FARSIDE_DUSK_O000N1800_100M)产品页的 Extra Downloads 下载原始 TIFF，推荐带缩放层的金字塔版（`.PYR.TIF`）。可只添加一个半球。请勿使用 PDS `.IMG`、截图或重新编码的图片。
+
+**使新底图生效**　通过启动器打开时，刷新浏览器页面即可。直接打开 HTML 时，进入「月面显示 → 重新选择底图目录」，再次选择完整的 `kernels` 文件夹。用文件多选方式时请一并选中原有底图。加载后在顶栏「底图」中切换全月图或不同分辨率的 LROC 影像。
 
 ### Static 版
 
@@ -92,14 +109,14 @@ Static 按文件内容识别图层。请保留 `kernels` 中的星历和 `SLDEM-
 
 程序通过 GeoTIFF 的正射投影、中心经度、像素比例和定位点识别半球与分辨率。正面中心经度为 0°，月背为 180°。两个半球分别记住上次的底图和视角。在正射视图中搜索另一面的地貌并选中结果时，会切到对应半球。若未安装该半球影像，则使用可用的 SLDEM 全月图。
 
-## 自动识别与切换
+## Static 自动识别与切换
 
 - 启动时扫描 `kernels`，运行中新加底图可点「月面显示 → 重新扫描」。Windows 更换正在使用的地图前请先关闭程序。选择「底图」切换，同一浏览器、同一本机地址会记住上次选择和视角。底图不会被复制。没有底图也可以启动。
 - 如果安装了多张 LROC 图，切换到正射投影时优先恢复上次使用的影像，首次优先选用金字塔版。未安装对应底图的投影不可选。
 - 识别依据为文件内容，改名仍可使用。全月图核对容器范围、各层 LMN1 网格、索引和样本图块，完整单文件优先。新版 LROC 图检查 TIFF 结构、投影、月球半径、像素比例和定位点。请下载原文件，避免截图、裁剪或重新编码。
 - 「临时导入」支持选择一个 .lmap、原版全月 ZIP、一个或多个扩展文件或一张 LROC TIFF。临时文件仅在本页有效。长期使用请放入 `kernels`。
 
-## 启动源码版
+## 启动 Static 源码版
 
 在项目根目录使用 Python 3.10–3.12 创建虚拟环境，安装 `requirements.txt` 后执行 `python -B run.py`。底图放在 `run.py` 同级的 `kernels` 内。也可使用本地 .venv 与 macOS 的「启动月面地图.command」或 Windows 的 `start-windows.cmd`。默认地址为 [本机地图](http://127.0.0.1:8788/)，端口被占用时以终端提示为准。
 
@@ -109,7 +126,7 @@ Static 按文件内容识别图层。请保留 `kernels` 中的星历和 `SLDEM-
 - 搜索框左侧的「地貌标注」箭头展开设置。几何标注默认收起，点击后在标注设置下方展开。勾选「仅环形坑轮廓」可隐藏其他地貌轮廓。默认密度随窗口和候选地貌数量变化，手动调节后固定，复位恢复自动。MAX 在已启用的分类里解除直径筛选，低倍率下耗时会增加。Shift 单击添加标记，双击编辑，拖动可移动。自定义标记随当前页面保留，刷新前可导出。
 - 开启测量，拖动量球面距离，Shift 拖动量圆半径。采用 1737.4 km 球半径，忽略高程起伏。工具栏下载按钮导出当前画布 PNG，含可见标注。
 
-## 数据规格
+## Static 数据规格
 
 | 内容 | 实际配置 |
 | --- | --- |

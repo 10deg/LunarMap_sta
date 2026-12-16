@@ -6,13 +6,14 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+env:
+  LITE: LunarMapLite-0.4.1-Kernels-Launcher-x64.zip
+  LITE_SHA: 87ed3f1712b410dc4469c4efb994fe1cd3ddb810365420ad4f5038dbe15d3b55
 jobs:
-  release:
-    if: github.repository == '10deg/LunarMap_sta' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Publish Windows package from v0.4.1')
+  verify-windows:
+    if: github.repository == '10deg/LunarMap_sta' && github.event_name == 'workflow_dispatch'
     runs-on: windows-2022
     timeout-minutes: 20
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -74,34 +75,17 @@ jobs:
           } finally {
             if (!$app.HasExited) { Stop-Process -Id $app.Id }
           }
-      - name: Fetch standalone Lite binary for first publication
-        if: github.event_name == 'push'
-        uses: actions/checkout@v4
-        with:
-          ref: codex/lite-v0.4.1-9e3956beca11
-          path: lite-artifact
-          persist-credentials: false
-      - name: Fetch already published Lite binary on manual verification
-        if: github.event_name == 'workflow_dispatch'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release download v0.4.1 -p 'LunarMapLite-0.4.1-Windows-x64.exe' -D lite-artifact
-      - name: Verify Lite and publish both Windows packages
+      - name: Download and verify published Lite ZIP
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $file = 'dist/LunarMapStatic-0.4.1-Windows-x64.zip'
-          $lite = 'lite-artifact/LunarMapLite-0.4.1-Windows-x64.exe'
-          $digest = (Get-FileHash $file -Algorithm SHA256).Hash.ToLower()
-          $liteDigest = (Get-FileHash $lite -Algorithm SHA256).Hash.ToLower()
-          if ($liteDigest -ne '9e3956beca119d877ce466f8f2b95d7333460b41b1e92581837efa2dccc2bed4') { throw 'Unexpected Lite executable' }
-          $page = Join-Path $env:LOCALAPPDATA 'LunarMapLite/LunarMapLite-0.4.1.html'
-          if (Test-Path $page) { throw 'Expected a clean runner' }
-          $launcher = Start-Process -FilePath (Resolve-Path $lite).Path -PassThru
+          gh release download v0.4.1 -p "$env:LITE" -D lite-artifact
+          if ($LASTEXITCODE -ne 0) { throw 'Lite download failed' }
+          $zip = Join-Path 'lite-artifact' $env:LITE
+          if ((Get-FileHash $zip).Hash -ne $env:LITE_SHA) { throw 'Unexpected Lite ZIP' }
+          Expand-Archive $zip -DestinationPath check/Lite
+          $launcher = Start-Process -FilePath "$PWD/check/Lite/LunarMapLauncher.exe" -PassThru
           try {
-            for ($i=0; $i -lt 45 -and !(Test-Path $page); $i++) { Start-Sleep 1 }
-            if (!(Test-Path $page)) { throw 'Lite did not extract its map' }
-            if ((Get-FileHash $page -Algorithm SHA256).Hash.ToLower() -ne '9fc1bb7da8dc37dff283971c7bb65ce7f4196a2d707492842c418ce9dce05368') { throw 'Unexpected Lite payload' }
             for ($i=0; $i -lt 20 -and !$launcher.HasExited; $i++) {
               $launcher.Refresh()
               if ($launcher.MainWindowHandle -ne 0) { break }
@@ -112,20 +96,61 @@ jobs:
           } finally {
             if (!$launcher.HasExited) { Stop-Process -Id $launcher.Id }
           }
-          if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') { return }
-          $notes = @"
-          ## Windows x64 · 0.4.1
 
-          两版均采用全幅地图界面，Windows 程序图标与网页标志统一。
+  update-lite:
+    if: github.repository == '10deg/LunarMap_sta' && github.event_name == 'push' && github.event.head_commit.message == 'Publish Lite ZIP for v0.4.1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: afd951446af3d36f5c4bb6ca4047e7b9fc2f817d
+          persist-credentials: false
+      - name: Publish verified ZIP and retire the standalone Lite asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          echo "$LITE_SHA  $LITE" | sha256sum -c -
+          unzip -t "$LITE"
+          api="repos/$GH_REPO/releases"
+          static=324780509ffe2d4bc4bcbe6d054a744877cb26961674dcc13e85a1a3e130fbb4
+          old=9e3956beca119d877ce466f8f2b95d7333460b41b1e92581837efa2dccc2bed4
+          check_static() {
+            gh api "$api/tags/v0.4.1" > release.json
+            jq -e --arg d "sha256:$static" '.id == 484334612 and any(.assets[]; .id == 888942865 and .digest == $d)' release.json
+          }
+          check_static
+          if ! jq -e --arg n "$LITE" 'any(.assets[]; .name == $n)' release.json; then
+            gh release upload v0.4.1 "$LITE"
+          fi
+          check_static
+          jq -e --arg n "$LITE" --arg d "sha256:$LITE_SHA" 'any(.assets[]; .name == $n and .size == 79001419 and .state == "uploaded" and .digest == $d)' release.json
+          gh release download v0.4.1 -p "$LITE" -D verify
+          echo "$LITE_SHA  verify/$LITE" | sha256sum -c -
+          cat > notes.md <<'NOTES'
+          ## LunarMap Static 与 Lite 0.4.1
 
-          - **Static 便携版（ZIP）**　仅内置 z0–z5 Q80 全月底图（16,384 × 8,192）和 2000–2050 年星历。完整解压一次，运行 LunarMapStatic.exe。需要更细的底图可单独[下载 z6.atlas](https://raw.githubusercontent.com/10deg/LunarMap_sta/v0.4.1/kernels/z6.atlas)（85.76 MB），放入 kernels。z7、z8 与 LROC 原图需自备。
-          - **Lite 全幅版（EXE）**　内置 500 m Q80 全月图和 LROC 正背面 64P Q70 影像，无星历。双击后展开到本地目录并用默认浏览器打开，无需本地服务。新增驻留窗口，可重新打开地图、查看启动信息或退出。
+          - **Static · Windows x64 便携 ZIP**　完整解压一次，运行 `LunarMapStatic.exe`。随包提供 z0–z5 Q80 全月图和 2000–2050 年星历，LROC 影像需自备。
+          - **Lite · 跨平台 ZIP（约 79 MB）**　随包提供 500 m Q80 全月图和 LROC 正背面 64P Q70 影像，无星历。请完整解压并保留 `kernels` 文件夹。Windows x64 用户双击 `LunarMapLauncher.exe` 即可自动加载底图，浏览期间请保持启动器运行。也可在 macOS、Linux 或 Windows 上直接打开 `LunarMapLite.html`，选择 `kernels` 文件夹，刷新后需重新选择。
 
-          两个程序均未签名。请使用支持 AVIF 的浏览器。详见[安装说明](https://github.com/10deg/LunarMap_sta/blob/v0.4.1/README.md)。
+          两版均可[下载 z6.atlas](https://raw.githubusercontent.com/10deg/LunarMap_sta/v0.4.1/kernels/z6.atlas)（85.76 MB）放入 `kernels`。z7、z8 及高分辨率 LROC TIFF 需自备。Lite 启动器模式下刷新页面，直接打开 HTML 时重新选择目录，Static 使用「月面显示 → 重新扫描」。
+
+          Windows 程序未签名。请使用支持 AVIF 的浏览器。详见[使用与扩展底图说明](https://github.com/10deg/LunarMap_sta/blob/main/README.md#下载与启动)。
 
           ### SHA-256
 
-          - Static ZIP　$digest
-          - Lite EXE　$liteDigest
-          "@
-          gh release create v0.4.1 $file $lite --verify-tag --title 'LunarMap Static & Lite 0.4.1' --notes "$notes"
+          - Static ZIP　`324780509ffe2d4bc4bcbe6d054a744877cb26961674dcc13e85a1a3e130fbb4`
+          - Lite ZIP　`87ed3f1712b410dc4469c4efb994fe1cd3ddb810365420ad4f5038dbe15d3b55`
+          NOTES
+          gh release edit v0.4.1 --notes-file notes.md
+          check_static
+          jq -e --arg d "$LITE_SHA" '.body | contains($d)' release.json
+          if jq -e --arg d "sha256:$old" 'any(.assets[]; .id == 888942861 and .digest == $d)' release.json; then
+            gh api -X DELETE "$api/assets/888942861"
+          fi
+          check_static
+          jq -e --arg d "sha256:$LITE_SHA" '(.assets | length) == 2 and any(.assets[]; .digest == $d)' release.json
