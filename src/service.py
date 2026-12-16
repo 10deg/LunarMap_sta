@@ -1,4 +1,4 @@
-"""LunarMap static: local gazetteer queries and observer geometry."""
+"""LunarMap Static: local gazetteer queries and observer geometry."""
 import gzip
 import json
 import math

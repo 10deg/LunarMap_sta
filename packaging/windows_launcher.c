@@ -6,7 +6,7 @@
 #include <wchar.h>
 
 static int report_error(void) {
-    fprintf(stderr, "Cannot load LunarMap static (Windows error %lu). Extract the complete ZIP first.\n",GetLastError());
+    fprintf(stderr, "Cannot load LunarMap Static (Windows error %lu). Extract the complete ZIP first.\n",GetLastError());
     return 1;
 }
 

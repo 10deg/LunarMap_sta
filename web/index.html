@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>月面地图 · LunarMap static</title>
+<title>月面地图 · LunarMap Static 0.4.1</title>
 <link rel="icon" type="image/png" href="/static/tsukikage-logo.png">
 <link rel="stylesheet" href="/static/map.css">
 <link rel="stylesheet" href="/static/moon-ui.css">
@@ -14,21 +14,18 @@
 </svg>
 <main class="map-shell" id="map-shell">
   <aside class="map-sidebar map-sidebar-left" id="map-left" aria-label="左栏">
-    <div class="brand moon-bar" title="LunarMap static">
+    <div class="brand moon-bar" title="LunarMap Static">
       <img class="moon-mark" src="/static/tsukikage-logo.png" alt="">
-      <h1>LunarMap static</h1>
-      <span class="map-version" id="map-version">0.4.0</span>
+      <h1><a href="https://github.com/10deg/LunarMap_sta" target="_blank" rel="noopener noreferrer" title="在新标签页打开 GitHub 项目">LunarMap Static</a></h1>
+      <span class="map-version" id="map-version">0.4.1</span>
       <button class="map-icon-button ghost" type="button" id="map-layout-reset" title="恢复默认工作区布局" aria-label="恢复默认工作区布局">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM8 5v14m8-14v14"/></svg>
       </button>
     </div>
-    <section class="map-window" id="map-window-observer" data-map-window="left" aria-label="观测信息">
-      <header class="map-window-head" id="map-window-observer-head" title="拖动标题移动观测信息">
+    <section class="map-window" id="map-window-observer" hidden data-map-window="left" aria-label="观测信息">
+      <header class="map-window-head" id="map-window-observer-head" title="点击展开或折叠，拖动标题移动窗口">
         <h2>观测信息</h2>
         <div class="map-window-actions">
-          <button type="button" class="map-fold map-icon-button" id="map-window-observer-fold" data-map-fold
-                  aria-controls="map-observer" aria-expanded="true"
-                  aria-label="折叠观测信息" title="折叠观测信息"></button>
           <button type="button" class="map-icon-button" id="map-window-observer-reset"
                   aria-label="复位观测信息窗口" title="复位观测信息窗口">
             <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#map-icon-reset"/></svg>
@@ -211,7 +208,7 @@
             <fieldset class="annotation-fields">
               <legend>文字样式</legend>
               <div class="annotation-row">
-                <label class="check inline" title="地貌标注的字号；留空按窗口自动">字号 px <input type="number" id="label-font" min="6" max="64" step="1" placeholder="自动"> </label>
+                <label class="check inline" title="地貌标注字号，留空自动。标准界面为 11 px，放大界面为 13 px">字号 px <input type="number" id="label-font" min="6" max="64" step="1" placeholder="自动"> </label>
                 <label class="check inline" title="主环形坑与卫星坑的字号差，单位 px；0 表示同样大"> 字号强调 px <input type="number" id="label-crater-emphasis" min="0" max="8" step="0.5" value="1.5"> </label>
               </div>
               <div class="annotation-row">
@@ -351,7 +348,7 @@
     </header>
     <button type="button" class="map-header-grip" id="map-header-grip"
             aria-controls="map-header" aria-expanded="true"
-            aria-label="收起顶栏" title="向上拖动或点击收起顶栏"></button>
+            aria-label="收起顶栏" title="向上拖动或点击收起顶栏及右下信息栏"></button>
   </div>
 
   <section class="map-stage" id="map-stage" tabindex="-1" aria-label="月面地图">
@@ -366,22 +363,30 @@
       <button type="button" class="scale-close" id="scale-close" hidden
               aria-label="隐藏标尺" title="隐藏标尺">×</button>
     </div>
+  </section>
+
+  <div id="map-corner">
     <div class="map-readouts">
       <div class="map-coords" id="map-coords">—</div>
     </div>
-  </section>
+    <div id="sky-tools" role="group" aria-label="观测与月球信息">
+          <button type="button" class="map-fold" id="map-window-observer-fold" data-map-fold
+                  aria-controls="map-window-observer" aria-expanded="false"
+                  aria-label="展开观测信息" title="展开观测信息" aria-describedby="observer-summary"><span class="window-summary" id="observer-summary"></span></button>
+          <button type="button" class="map-fold" id="map-window-moon-fold" data-map-fold
+                  aria-controls="map-window-moon" aria-expanded="false"
+                  aria-label="展开月球信息" title="展开月球信息" aria-describedby="moon-summary"><span class="window-summary" id="moon-summary"></span></button>
+    </div>
+  </div>
 
   <button type="button" class="map-splitter map-splitter-right" id="map-right-divider"
           aria-controls="map-right" aria-expanded="true"
           aria-label="收起右栏" title="调整右栏宽度，拖到边缘收起"></button>
   <aside class="map-sidebar map-sidebar-right" id="map-right" aria-label="右栏">
-    <section class="map-window" id="map-window-moon" data-map-window="right" aria-label="月球信息">
-      <header class="map-window-head" id="map-window-moon-head" title="拖动标题移动月球信息">
+    <section class="map-window" id="map-window-moon" hidden data-map-window="right" aria-label="月球信息">
+      <header class="map-window-head" id="map-window-moon-head" title="点击展开或折叠，拖动标题移动窗口">
         <h2>月球信息</h2>
         <div class="map-window-actions">
-          <button type="button" class="map-fold map-icon-button" id="map-window-moon-fold" data-map-fold
-                  aria-controls="map-moon-body" aria-expanded="true"
-                  aria-label="折叠月球信息" title="折叠月球信息"></button>
           <button type="button" class="map-icon-button" id="map-window-moon-reset"
                   aria-label="复位月球信息窗口" title="复位月球信息窗口">
             <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#map-icon-reset"/></svg>

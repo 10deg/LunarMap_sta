@@ -1,4 +1,4 @@
-"""Launch LunarMap static locally. No external network or terrain database required."""
+"""Launch LunarMap Static locally. No external network or terrain database required."""
 import argparse
 import gzip
 import json
@@ -23,7 +23,7 @@ else:
 from basemaps import Basemaps, WAC_PRODUCTS
 from service import MapService
 
-VERSION = '0.4.0'
+VERSION = '0.4.1'
 MIME = {'map.js':'text/javascript; charset=utf-8', 'map.css':'text/css',
         'moon-ui.css':'text/css', 'tsukikage-logo.png':'image/png', 'index.html':'text/html; charset=utf-8'}
 
@@ -150,7 +150,7 @@ def main():
         local = create_server(0,args.verbose)
     with local as httpd:
         url = f'http://127.0.0.1:{httpd.server_port}/'
-        print('LunarMap static',VERSION,url,flush=True)
+        print('LunarMap Static',VERSION,url,flush=True)
         if not args.no_browser:
             webbrowser.open(url)
         try:

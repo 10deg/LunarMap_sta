@@ -2016,10 +2016,24 @@ function nearestVisibleOutlinePoint(a, b, pad = 12) {
   return {x: a.x + t * dx, y: a.y + t * dy};
 }
 
-/** Font size for the map's names, or the reader's typed value. */
+// macOS reports logical pixels even on a high-resolution Retina display.
+// ?ui=auto lets a Mac preview the other platforms' sizing for this tab only.
+const uiMode = new URLSearchParams(location.search).get('ui');
+const isMac = /^Mac/i.test(navigator.userAgentData?.platform || navigator.platform) &&
+  !(navigator.maxTouchPoints > 1);
+const compactScreen = matchMedia('(max-width: 1920px), (max-height: 1080px)');
+function useLargeControls() {
+  return compactScreen.matches && (uiMode === 'auto' || (!isMac && uiMode !== 'standard'));
+}
+function updateControlSize() {
+  document.documentElement.classList.toggle('large-ui', useLargeControls());
+}
+updateControlSize();
+compactScreen.addEventListener('change', updateControlSize);
+
 function labelFontPx() {
   const typed = Number(state.labelFont);
-  return Number.isFinite(typed) && typed >= 6 ? Math.min(64, typed) : 11;
+  return Number.isFinite(typed) && typed >= 6 ? Math.min(64, typed) : (useLargeControls() ? 13 : 11);
 }
 
 // The temporary group is independent of viewport fetches and saved layer settings.
@@ -3788,7 +3802,7 @@ function selectFeature(feature) {
       || (remote && ['Reference', 'Updated', 'Satellite Feature(s)'].includes(label)));
     if (metaRows.length) {
       const heading = document.createElement('h2');
-      heading.textContent = 'Status and Origin';
+      heading.textContent = '命名与来源';
       heading.title = '展开或收起命名与来源';
       const caret = document.createElement('button');
       caret.className = 'ghost caret';
@@ -3825,6 +3839,7 @@ function selectFeature(feature) {
       }
     }
   }
+  wideUI.selection(feature);
   // The clicked feature's name is highlighted in the same boxes the last pass
   // reserved: a selection must not re-run avoidance and move every neighbour.
   selectionOnlyLayout = true;
@@ -3896,8 +3911,7 @@ function setStatus(text) {
 function updatePositionReadout(lon, lat, screen) {
   const coords = $('map-coords');
   if (coords) coords.textContent = formatCoord(lon, lat);
-  $('fact-lon').textContent = `${lon.toFixed(3)}°`;
-  $('fact-lat').textContent = `${lat.toFixed(3)}°`;
+  wideUI.coordinate(lon,lat);
   if (screen) state.pointer = { lon, lat, screen };
 }
 
@@ -3959,7 +3973,7 @@ function setScaleBarVisible(visible) {
 function drawScaleBar() {
   const box = state.scaleBar;
   if (!box.visible) return;
-  layoutMapScale($('scale-bar'), box, 72, 28, state.height - 42);
+  layoutMapScale($('scale-bar'), box, 72, 28, state.height - 42 - (wideUI.scaleLift || 0));
   const x = box.left + box.w / 2, y = box.top + box.h / 2;
   const sample = (cx, cy) => {
     const a = screenToLonLat(cx - .5, cy), b = screenToLonLat(cx + .5, cy);
@@ -4371,7 +4385,6 @@ function clearManualMarks() {
 function selectManualMark(mark) {
   state.selected = null;
   clearFamily();
-  setMapDisclosure($('map-window-info-fold'), true);
   state.selectedMark = mark;
   const panel = $('selection-info');
   panel.className = 'selection-info';
@@ -4398,6 +4411,7 @@ function selectManualMark(mark) {
   edit.textContent = '编辑标记';
   edit.addEventListener('click', () => editManualMark(mark));
   panel.appendChild(edit);
+  wideUI.selection(mark);
   render();
 }
 
@@ -4535,7 +4549,7 @@ stage.addEventListener('pointerdown', (event) => {
     return;
   }
   // An empty press may still turn into a pan. Only clear on release.
-  beginStagePan(event, !!state.selected && !measure.on);
+  beginStagePan(event, !!(state.selected || state.selectedMark) && !measure.on);
 });
 
 stage.addEventListener('pointermove', (event) => {
@@ -4543,7 +4557,6 @@ stage.addEventListener('pointermove', (event) => {
   const geo = screenToLonLat(point.x, point.y);
   if (!geo) {
     state.pointer=null;
-    $('map-coords').textContent=$('fact-lat').textContent=$('fact-lon').textContent='—';
   }
   if (state.textDrag) {
     textDragMove(event);
@@ -4672,7 +4685,6 @@ stage.addEventListener('pointerup', endDrag);
 stage.addEventListener('pointercancel', endDrag);
 stage.addEventListener('pointerleave', () => {
   hideTooltip();
-  $('map-coords').textContent = '—';
 });
 
 stage.addEventListener('dblclick', (event) => {
@@ -4851,6 +4863,7 @@ function syncMarkChips() {
 /** Re-ask the light with a short delay: dragging a number is one request. */
 let lightingTimer = null;
 function applyLightingSoon(immediate) {
+  wideUI.summary?.();
   if (lightingTimer) clearTimeout(lightingTimer);
   const run = () => {
     lightingTimer = null;
@@ -4913,73 +4926,7 @@ function setMapDisclosure(button, open) {
   }
 }
 
-function wireMapDivider(shell, column, compact, showColumn) {
-  const {side, panel, divider} = column;
-  const direction = side === 'left' ? 1 : -1;
-  const minWidth = side === 'left' ? 172 : 205;
-  const widthProperty = `--map-${side}-width`;
-  let drag = null;
-  let suppressClick = false;
-  const resize = (width) => {
-    shell.style.setProperty(widthProperty, `${Math.round(clamp(width, minWidth, 400))}px`);
-    if (!window.ResizeObserver) resizeCanvas();
-  };
-
-  divider.addEventListener('pointerdown', (event) => {
-    if (event.button !== 0 || drag) return;
-    suppressClick = false;
-    if (compact.matches) return;
-    drag = {
-      pointerId: event.pointerId,
-      startX: event.clientX,
-      width: panel.hidden ? 0 : panel.getBoundingClientRect().width,
-      widthValue: shell.style.getPropertyValue(widthProperty),
-      open: !panel.hidden,
-      moved: false,
-    };
-    divider.setPointerCapture(event.pointerId);
-    divider.classList.add('map-resizing');
-  });
-  divider.addEventListener('pointermove', (event) => {
-    if (!drag || event.pointerId !== drag.pointerId || compact.matches) return;
-    const distance = direction * (event.clientX - drag.startX);
-    if (!drag.moved && Math.abs(distance) < 4) return;
-    drag.moved = true;
-    const width = drag.width + distance;
-    if (width < 90) {
-      shell.style.setProperty(widthProperty, drag.widthValue);
-      if (!panel.hidden) showColumn(column, false);
-    } else {
-      if (panel.hidden) showColumn(column, true);
-      resize(width);
-    }
-  });
-  const finish = (event) => {
-    if (!drag || event.pointerId !== drag.pointerId) return;
-    if (event.type !== 'pointerup' && drag.moved && !compact.matches) {
-      shell.style.setProperty(widthProperty, drag.widthValue);
-      showColumn(column, drag.open);
-    }
-    suppressClick = drag.moved;
-    drag = null;
-    divider.classList.remove('map-resizing');
-  };
-  divider.addEventListener('pointerup', finish);
-  divider.addEventListener('lostpointercapture', finish);
-  divider.addEventListener('click', (event) => {
-    if (suppressClick && event.detail) return;
-    showColumn(column, panel.hidden);
-  });
-  divider.addEventListener('keydown', (event) => {
-    if (compact.matches || panel.hidden || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
-    const distance = event.key === 'ArrowLeft' ? -16 : 16;
-    resize(panel.getBoundingClientRect().width + direction * distance);
-    event.preventDefault();
-    event.stopPropagation();
-  });
-}
-
-function wireMapWindows(shell, columns, showColumn, resetColumns) {
+function wireMapWindows(shell, columns, resetColumns) {
   const layer = $('map-window-layer');
   const items = Array.from(document.querySelectorAll('[data-map-window]'), (panel) => {
     const column = columns.find(({side}) => side === panel.dataset.mapWindow);
@@ -4992,18 +4939,22 @@ function wireMapWindows(shell, columns, showColumn, resetColumns) {
   });
   let gesture = null;
   let topWindow = 0;
+  wideUI.raise = panel => { panel.style.zIndex = String(++topWindow); };
 
   const place = (panel, x, y) => {
     const maxX = Math.max(6, layer.clientWidth - panel.offsetWidth - 6);
-    const maxY = Math.max(6, layer.clientHeight - panel.offsetHeight - 6);
+    const limit = panel.classList.contains('wide-panel') ? wideUI.limit : layer.clientHeight - 6;
+    const maxY = Math.max(6, limit - panel.offsetHeight);
     panel.style.left = `${Math.round(clamp(x, 6, maxX))}px`;
-    panel.style.top = `${Math.round(clamp(y, 6, maxY))}px`;
+    const minY = panel.classList.contains('wide-panel') ? wideUI.top : 6;
+    panel.style.top = Math.round(clamp(y, Math.min(minY, maxY), maxY)) + 'px';
   };
   const fit = (panel) => {
-    if (panel.parentElement === layer && layer.clientWidth) {
+    if (panel.parentElement === layer && layer.clientWidth && panel.style.left && !panel.hidden) {
       place(panel, parseFloat(panel.style.left), parseFloat(panel.style.top));
     }
   };
+  wideUI.fit = fit;
   const dock = (item, before, resetOrder = false) => {
     const {panel, column} = item;
     const slot = annotationSlots.get(panel);
@@ -5021,9 +4972,8 @@ function wireMapWindows(shell, columns, showColumn, resetColumns) {
     $(panel.id + '-reset').addEventListener('click', (event) => {
       if (gesture) return;
       const next = items.slice(index + 1).find(({panel: sibling}) => sibling.parentElement === column.panel);
-      if (!column.trigger && column.panel.hidden) showColumn(column, true);
       dock(item, next?.panel);
-      if (!column.trigger) setMapDisclosure(fold, item.expanded);
+      if (!column.trigger && !fold.closest('#sky-tools')) setMapDisclosure(fold, item.expanded);
       event.currentTarget?.focus({preventScroll: true});
       panel.scrollIntoView({block: 'nearest'});
     });
@@ -5031,7 +4981,7 @@ function wireMapWindows(shell, columns, showColumn, resetColumns) {
       if (panel.parentElement === layer) panel.style.zIndex = String(++topWindow);
     }, {capture: true});
     const begin = (event, edge = '') => {
-      if (gesture || event.button !== 0 || event.target.closest('button, label, input, select')) return;
+      if (panel.classList.contains('wide-pinned') || gesture || event.button !== 0 || event.target.closest('button, label, input, select')) return;
       const box = panel.getBoundingClientRect();
       const origin = layer.getBoundingClientRect();
       gesture = {
@@ -5106,8 +5056,11 @@ function wireMapWindows(shell, columns, showColumn, resetColumns) {
     if (!gesture || event.pointerId !== gesture.pointerId) return;
     const {item, moved, overDock, wasFloating, left, top, next, oldWidth, oldHeight} = gesture;
     gesture = null;
-    if (!moved) return;
     const {panel, column} = item;
+    if (!moved) {
+      if (event.type==='pointerup' && item.fold.closest('#sky-tools')) item.fold.click();
+      return;
+    }
     column.panel.classList.remove('map-drop-target');
     panel.classList.remove('map-window-moving');
     if (event.type !== 'pointerup') {
@@ -5154,9 +5107,10 @@ function wireMapHeaderGrip() {
       setMapDisclosure($('map-label-options-toggle'), false);
     }
     setMapDisclosure(grip, open);
+    wideUI.headerChanged(open);
     const label = open ? '收起顶栏' : '展开顶栏';
     grip.setAttribute('aria-label', label);
-    grip.title = (open ? '向上' : '向下') + '拖动或点击' + label;
+    grip.title = (open ? '向上' : '向下') + '拖动或点击' + label + '及右下信息栏';
     if (!window.ResizeObserver) resizeCanvas();
   };
   grip.addEventListener('pointerdown', (event) => {
@@ -5187,42 +5141,8 @@ function wireMapHeaderGrip() {
 function wireMapWorkspace() {
   wireMapHeaderGrip();
   const shell = $('map-shell');
-  const compact = window.matchMedia('(max-width: 900px), (max-width: 950px) and (pointer: coarse)');
   const annotation = $('map-label-options-toggle');
-  const columns = ['left', 'right'].map((side) => ({
-    side,
-    panel: $('map-' + side),
-    divider: $('map-' + side + '-divider'),
-    desktopOpen: true,
-  }));
-  let compactColumn = null;
-
-  const paintColumns = () => {
-    for (const column of columns) {
-      const {side, panel, divider} = column;
-      const label = panel.getAttribute('aria-label');
-      const open = compact.matches ? column === compactColumn : column.desktopOpen;
-      setMapDisclosure(divider, open);
-      shell.classList.toggle(`map-${side}-hidden`, !open);
-      divider.setAttribute('aria-label', (open ? '收起' : '展开') + label);
-      divider.title = open && !compact.matches ? `调整${label}宽度，拖到边缘收起` : (open ? '收起' : '展开') + label;
-    }
-    if (!window.ResizeObserver) resizeCanvas();
-  };
-  const showColumn = (column, open) => {
-    if (compact.matches) {
-      compactColumn = open ? column : null;
-      if (open) setMapDisclosure(annotation, false);
-    } else {
-      column.desktopOpen = open;
-    }
-    paintColumns();
-  };
-  for (const column of columns) wireMapDivider(shell, column, compact, showColumn);
-  compact.addEventListener('change', () => {
-    compactColumn = null;
-    paintColumns();
-  });
+  const columns = ['left','right'].map(side => ({side, panel: $('map-window-layer'), free:true}));
   const modes = annotationModes.map($);
   const modeDocks = modes.map(mode => {
     const panel = $(mode.getAttribute('aria-controls'));
@@ -5241,13 +5161,7 @@ function wireMapWorkspace() {
     annotation.focus({preventScroll: true});
   };
   $('annot-detail-fold').addEventListener('click', closeOptions);
-  const showAnnotations = open => {
-    if (open && compact.matches) {
-      compactColumn = null;
-      paintColumns();
-    }
-    setMapDisclosure(annotation, open);
-  };
+  const showAnnotations = open => setMapDisclosure(annotation, open);
   annotation.addEventListener('click', () => showAnnotations($('annot-detail').hidden));
   $('labels-toggle').addEventListener('click', () => {
     if (state.labels && previousPanes === null) showAnnotations(true);
@@ -5273,17 +5187,11 @@ function wireMapWorkspace() {
     });
   }
   const toolDock = {side: 'tools', panel: $('map-annotation-home'), trigger: annotation};
-  wireMapWindows(shell, [...columns, toolDock, ...modeDocks], showColumn, () => {
-    for (const column of columns) {
-      shell.style.removeProperty('--map-' + column.side + '-width');
-      column.desktopOpen = true;
-    }
-    compactColumn = null;
+  wireMapWindows(shell, [...columns, toolDock, ...modeDocks], () => {
     setMapDisclosure(annotation, false);
     previousPanes = null;
-    paintColumns();
   });
-  paintColumns();
+  wideUI.restore();
 }
 
 /** The hemisphere letter beside the map's observer fields follows the sign. */
@@ -5325,7 +5233,336 @@ function paintRange(input) {
   input.style.setProperty('--ui-range', (100 * fraction).toFixed(2) + '%');
 }
 
+// The wide build moves the existing controls before their listeners are wired.
+const wideUI = {
+  coordinate(lon,lat) { this.lastCoordinate={lon,lat}; },
+  mount() {
+    const header=$('map-header'), shell=$('map-shell'), layer=$('map-window-layer');
+    const display=$('map-window-display'), info=$('map-window-info');
+    const left=$('map-left'), right=$('map-right'), bar=document.createElement('div');
+    const icon=(id,title,path)=>{
+      const button=document.createElement('button');
+      button.type='button';
+      button.id=id;
+      button.className='map-icon-button';
+      button.title=title;
+      button.setAttribute('aria-label',title);
+      button.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'"/></svg>';
+      return button;
+    };
+    const closePath='M6 6l12 12M6 18L18 6';
+    const pinPath='M9 3h6l-1 8 4 3v1H6v-1l4-3zM12 15v6';
+    const settings=icon('display-toggle','月面显示设置','M3 6h4m4 0h10M3 12h10m4 0h4M3 18h6m4 0h8M7 4h4v4H7zM13 10h4v4h-4zM9 16h4v4H9z');
+    settings.setAttribute('aria-controls',display.id);
+    settings.setAttribute('aria-expanded','false');
+    bar.className='wide-sources moon-bar';
+    const brand=left.querySelector('.brand');
+    header.prepend(brand);
+    brand.title+=' '+$('map-version').textContent;
+    $('map-version').remove();
+    const reset=$('map-layout-reset');
+    reset.className='';
+    reset.textContent='布局复位';
+    const actions=document.createElement('div');
+    actions.className='wide-actions';
+    actions.append($('map-copy-link'),reset);
+    $('map-display').append(actions);
+    bar.append(...display.querySelectorAll('.projection-field'),settings);
+    header.querySelector('.map-find').after(bar);
+    const observerPanel=$('map-window-observer'), moon=$('map-window-moon');
+    const persistent=[observerPanel,moon], panels=[...persistent,display,info];
+    layer.append(...panels);
+    for (const side of [left,right]) {
+      $(side.id+'-divider').remove();
+      side.remove();
+    }
+    const more=icon('wide-more','地图工具','M4 12h2m5 0h2m5 0h2');
+    more.setAttribute('aria-controls','measure-home');
+    more.setAttribute('aria-expanded','false');
+    header.querySelector('.map-find').append(more);
+    const tools=open=>{
+      more.setAttribute('aria-expanded',String(open));
+      $('measure-home').classList.toggle('open',open);
+    };
+    more.onclick=()=>tools(more.getAttribute('aria-expanded')!=='true');
+    $('measure-home').addEventListener('click',e=>{
+      if (e.target.closest('#fit,#map-measure,#map-fullscreen,#export-map')) tools(false);
+    });
+    $('position-info').previousElementSibling.remove();
+    $('position-info').remove();
+    const readout=$('map-coords').parentElement;
+    const copy=$('copy-coords');
+    copy.className='map-icon-button';
+    copy.setAttribute('aria-label','复制坐标');
+    copy.title='复制当前读数（C）';
+    copy.innerHTML=icon('','', 'M8 8h12v13H8zM15 5V3H4v13h1').innerHTML;
+    readout.append(copy);
+    const corner=$('map-corner');
+    info.setAttribute('aria-label','地貌详情');
+    $('map-window-info-head').title='拖动标题移动地貌详情';
+    $('map-window-info-reset').title='复位地貌详情位置';
+    $('map-window-info-reset').setAttribute('aria-label','复位地貌详情位置');
+    const closeInfo=$('clear-selection');
+    closeInfo.setAttribute('aria-label','取消选中');
+    closeInfo.className='map-icon-button';
+    closeInfo.innerHTML=icon('','',closePath).innerHTML;
+    const copyFeature=document.createElement('button');
+    copyFeature.textContent='复制坐标';
+    copyFeature.title='复制选中对象的坐标';
+    copyFeature.onclick=async()=>{
+      const item=state.selected || state.selectedMark;
+      if (!item) return;
+      try { await navigator.clipboard.writeText(formatCoord(item.lon,item.lat)); setStatus('坐标已复制'); }
+      catch { setStatus('复制失败'); }
+    };
+    $('right-actions').prepend(copyFeature);
+    const isPinned=panel=>panel.querySelector('.wide-pin').getAttribute('aria-pressed')==='true';
+    const compact=matchMedia('(max-width:900px)');
+    const storageKey=()=> 'sta.wide.right.'+(compact.matches?'compact':'desktop');
+    const fold=panel=>$(panel.id+'-fold');
+    const expanded=panel=>fold(panel).getAttribute('aria-expanded')==='true';
+    const setPin=(panel,value)=>{
+      const pin=panel.querySelector('.wide-pin');
+      pin.setAttribute('aria-pressed',String(value));
+      pin.title=value?'取消固定':'固定窗口';
+      pin.setAttribute('aria-label',pin.title);
+      panel.classList.toggle('wide-pinned',value);
+      if (!value && panel.dataset.pinHome) {
+        panel.style.left=panel.style.top='';
+        delete panel.dataset.pinHome;
+      }
+    };
+    const showSettings=open=>{
+      display.hidden=!open;
+      settings.setAttribute('aria-expanded',String(open));
+      if (open) {
+        tools(false);
+        setMapDisclosure($('map-label-options-toggle'),false);
+        setMapDisclosure(fold(display),true);
+        this.raise(display);
+        position();
+      }
+    };
+    this.summary=()=>{
+      $('observer-summary').textContent=$('light-when').value.replace('T',' ') || '观测时间';
+      $('moon-summary').textContent=$('mi-map-phase').textContent+' · '+$('mi-map-illum').textContent;
+    };
+    const summaryChanges=new MutationObserver(this.summary);
+    for (const id of ['mi-map-phase','mi-map-illum']) {
+      summaryChanges.observe($(id),{childList:true,characterData:true,subtree:true});
+    }
+    $('light-when').addEventListener('input',this.summary);
+    for (const panel of panels) {
+      panel.classList.add('wide-panel');
+      panel.hidden=true;
+      const group=panel.querySelector('.map-window-actions');
+      const pin=icon(panel.id+'-pin','固定窗口',pinPath);
+      pin.classList.add('wide-pin');
+      group.prepend(pin);
+      setPin(panel,false);
+      pin.onclick=()=>{
+        if (!isPinned(panel) && !panel.style.left && !persistent.includes(panel)) {
+          panel.style.left=panel.offsetLeft+'px';
+          panel.style.top=panel.offsetTop+'px';
+          panel.dataset.pinHome='true';
+        }
+        setPin(panel,!isPinned(panel));
+      };
+      const name=panel.getAttribute('aria-label');
+      const close=panel===info?closeInfo:icon(panel.id+'-close','关闭'+name,closePath);
+      group.append(close);
+      if (persistent.includes(panel)) {
+        $(panel.id+'-head').addEventListener('click',event=>{
+          if (isPinned(panel) && !event.target.closest('button')) fold(panel).click();
+        });
+        close.onclick=()=>setMapDisclosure(fold(panel),false);
+      } else if (panel===display) close.onclick=()=>{showSettings(false);settings.focus()};
+      $(panel.id+'-reset').addEventListener('click',()=>setPin(panel,false));
+    }
+    settings.onclick=()=>showSettings(display.hidden);
+
+    // Keep custom coordinates separate from automatic placement on each screen size.
+    function save() {
+      const layout={details: $('moon-info-toggle').getAttribute('aria-expanded')==='true'};
+      for (const panel of panels) {
+        layout[panel.id]={x:parseFloat(panel.style.left),y:parseFloat(panel.style.top),
+          pinned:isPinned(panel),pinHome:!!panel.dataset.pinHome,open:expanded(panel)};
+      }
+      try { localStorage.setItem(storageKey(),JSON.stringify(layout)); } catch {}
+    }
+    this.restore=(defaults=false)=>{
+      let layout={};
+      if (!defaults) {
+        try { layout=JSON.parse(localStorage.getItem(storageKey())) || {}; } catch {}
+      }
+      for (const panel of panels) {
+        const saved=layout[panel.id] || {};
+        delete panel.dataset.pinHome;
+        if (saved.pinHome) panel.dataset.pinHome='true';
+        panel.style.left=Number.isFinite(saved.x)?saved.x+'px':'';
+        panel.style.top=Number.isFinite(saved.y)?saved.y+'px':'';
+        setPin(panel,!!saved.pinned);
+        if (persistent.includes(panel)) {
+          setMapDisclosure(fold(panel),!header.hidden && saved.visible!==false && saved.open===true);
+        }
+      }
+      setMapDisclosure($('moon-info-toggle'),!!layout.details);
+      this.summary();
+      position();
+      if (!display.hidden) this.raise(display);
+      if (!info.hidden) this.raise(info);
+    };
+    compact.addEventListener('change',()=>this.restore());
+    reset.addEventListener('click',()=>{
+      showSettings(false);
+      tools(false);
+      queueMicrotask(()=>{this.restore(true); save()});
+    });
+    shell.addEventListener('click',e=>{
+      const trigger=e.target.closest('#sky-tools button');
+      if (trigger && trigger.getAttribute('aria-expanded')==='true') {
+        setMapDisclosure($('map-label-options-toggle'),false);
+        this.raise($(trigger.getAttribute('aria-controls')));
+      }
+      if (trigger || e.target.closest('.wide-panel')) {
+        this.summary();
+        position();
+        save();
+      }
+    });
+    shell.addEventListener('pointerup',e=>{
+      if (e.target===shell) { position(); save(); }
+    });
+    window.addEventListener('pagehide',save);
+
+    function position() {
+      if (!layer.clientWidth) return;
+      const w=layer.clientWidth,h=layer.clientHeight;
+      const top=Math.ceil((header.hidden?$('map-header-grip'):header).getBoundingClientRect().bottom)+8;
+      // Leave the coordinates and both reopening buttons accessible, even after dragging.
+      const scale=state.scaleBar;
+      // Test the two readouts separately when they wrap onto different rows.
+      const sky=$('sky-tools');
+      const scaleRight=12+scale.w+6;
+      let lift=0;
+      for (const part of [sky,readout]) {
+        if (part.offsetWidth && corner.offsetLeft+part.offsetLeft<scaleRight) {
+          lift=Math.max(lift,h-corner.offsetTop-part.offsetTop-8);
+        }
+      }
+      if (wideUI.scaleLift!==lift) {
+        wideUI.scaleLift=lift;
+        if (scale.y==null) drawScaleBar();
+      }
+      const limit=Math.min(corner.offsetTop-8,
+        scale.visible && scale.y==null && lift ? h-42-lift-8 : h);
+      wideUI.top=top;
+      wideUI.limit=limit;
+      shell.style.setProperty('--wide-bottom',(h-limit)+'px');
+      shell.style.setProperty('--wide-top',top+'px');
+      for (const panel of panels) wideUI.fit?.(panel);
+      const home=(panel,x,y)=>{
+        if (panel.hidden || panel.style.left) return;
+        panel.style.setProperty('--home-x',Math.max(6,Math.min(x,w-panel.offsetWidth-6))+'px');
+        panel.style.setProperty('--home-y',Math.max(top,Math.min(y,limit-panel.offsetHeight))+'px');
+      };
+      // Grow up from the readouts. Limit long lists to the available height
+      // and reserve space for the selection when no second column fits.
+      const item=state.selected || state.selectedMark;
+      const narrow=w<2*sky.offsetWidth+30;
+      const reserveInfo=narrow && item && !info.hidden && !info.style.left
+        ? Math.min(180,Math.floor((limit-top)*0.36)) : 0;
+      let start=top+reserveInfo;
+      let end=limit;
+      const auto=[];
+      for (const panel of persistent) {
+        if (panel.hidden || panel.style.left) {
+          panel.style.maxHeight='';
+          if (!panel.hidden && panel.offsetLeft+panel.offsetWidth>w-panel.offsetWidth-18) {
+            const above=panel.offsetTop-8, below=panel.offsetTop+panel.offsetHeight+8;
+            if (above-start>=end-below) end=above;
+            else start=below;
+          }
+        } else auto.push(panel);
+      }
+      // Measure the observation form first so expanded lunar details scroll
+      // inside their own window without displacing the form or the toolbar.
+      let available=end-start;
+      for (const panel of auto) {
+        const reserve=panel===observerPanel && auto.length===2?Math.min(130,Math.floor(available/2)):0;
+        panel.style.maxHeight=Math.max(34,available-reserve)+'px';
+        available-=panel.offsetHeight+8;
+      }
+      for (const panel of auto.reverse()) {
+        end-=panel.offsetHeight;
+        home(panel,w-panel.offsetWidth-10,end);
+        end-=8;
+      }
+      const settingX=settings.getBoundingClientRect().right-display.offsetWidth;
+      const beside=w-display.offsetWidth-sky.offsetWidth-18;
+      home(display,Math.max(10,narrow?settingX:Math.min(beside,settingX)),top);
+      info.style.maxHeight=reserveInfo && auto.length?Math.max(50,end-top)+'px':'';
+      if (!item || info.hidden || info.style.left) return;
+      const point=lonlatToScreen(item.lon,item.lat);
+      const iw=info.offsetWidth,ih=info.offsetHeight,rightX=w-iw-10,bottom=limit-ih;
+      const candidates=[[rightX,top],[10,top],[rightX,end-ih],[rightX,bottom],[10,bottom]];
+      function score([x,y]) {
+        let cost=y>bottom || y<top?1e6:0;
+        if (point.x>x-20 && point.x<x+iw+20 && point.y>y-20 && point.y<y+ih+20) cost+=5e5;
+        for (const p of [observerPanel,moon,display]) {
+          if (p.hidden) continue;
+          const dx=Math.min(x+iw,p.offsetLeft+p.offsetWidth)-Math.max(x,p.offsetLeft);
+          const dy=Math.min(y+ih,p.offsetTop+p.offsetHeight)-Math.max(y,p.offsetTop);
+          cost+=Math.max(0,dx)*Math.max(0,dy);
+        }
+        return cost;
+      }
+      home(info,...candidates.sort((a,b)=>score(a)-score(b))[0]);
+    }
+    this.selection=item=>{
+      info.hidden=!item;
+      if (!item) return;
+      if (!isPinned(info)) setMapDisclosure(fold(info),true);
+      $('right-selection').scrollTop=0;
+      this.raise(info);
+      position();
+    };
+    $('map-scale-toggle').addEventListener('click',()=>requestAnimationFrame(position));
+    const resize=new ResizeObserver(position);
+    for (const node of [header,layer,corner,readout,$('scale-bar'),...panels]) resize.observe(node);
+    const outside=e=>{
+      if (!more.contains(e.target) && !$('measure-home').contains(e.target)) tools(false);
+    };
+    document.addEventListener('pointerdown',outside,true);
+    document.addEventListener('keydown',e=>{
+      if (e.isComposing || $('mark-editor').open || $('source-picker').open || state.fullscreen) return;
+      if (e.key==='Escape') {
+        if (!display.hidden) { showSettings(false); settings.focus(); }
+        else if ($('measure-home').classList.contains('open')) tools(false);
+        else if (!$('search-results').hidden || !$('annot-detail').hidden) return;
+        else if (!info.hidden) selectFeature(null);
+        else return;
+        e.stopPropagation();
+        e.preventDefault();
+      } else if (e.key.toLowerCase()==='c' && !e.metaKey && !e.ctrlKey && !e.altKey &&
+          !e.target.closest('input,textarea,select,[contenteditable]')) copy.click();
+    },true);
+    this.headerChanged=open=>{
+      if (!open) {
+        for (const panel of persistent) setMapDisclosure(fold(panel),false);
+        if (!isPinned(display)) showSettings(false);
+        tools(false);
+        save();
+      }
+      $('sky-tools').hidden=!open;
+      position();
+    };
+    position();
+  }
+};
+
 function wire() {
+  wideUI.mount();
   wireBases();
   const zoomCommand = (factor, immediate) => {
     if (immediate) {
@@ -5648,7 +5885,7 @@ function wire() {
     selectFeature(null);
   });
   $('copy-coords').addEventListener('click', async () => {
-    const point = state.selectedMark || state.pointer;
+    const point = wideUI.lastCoordinate || state.selectedMark || state.pointer;
     const text = point ? formatCoord(point.lon, point.lat) : formatCoord(state.centerLon, state.centerLat);
     try {
       await navigator.clipboard.writeText(text);

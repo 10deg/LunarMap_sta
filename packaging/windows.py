@@ -2,6 +2,7 @@
 Use Zig 0.14.1 as the cross compiler. Only the verified six-level base map is bundled.
 """
 import argparse
+import os
 import hashlib
 from pathlib import Path
 import shutil
@@ -52,8 +53,13 @@ def prepare(cache):
 def assemble(folder, cache, zig):
     runtime=folder/'_internal'
     runtime.mkdir(parents=True)
+    resource='map.rc'
+    if os.environ.get('RESINATOR'):
+        resource=str(folder.parent.resolve()/'map.obj')
+        subprocess.run([os.environ['RESINATOR'],'/:no-preprocess','map.rc',resource],cwd=ROOT/'packaging',check=True)
     subprocess.run([zig,'cc','-target','x86_64-windows-gnu','-Os','-s','-municode',
-                    str(ROOT/'packaging/windows_launcher.c'),'-o',str(folder/'LunarMapStatic.exe')],check=True)
+                    'windows_launcher.c',resource,'-o',str(folder.resolve()/'LunarMapStatic.exe')],
+                   cwd=ROOT/'packaging',check=True)
     # app.zip is directly readable by zipimport and zipfile. Windows loads
     # DLLs and native extensions from real paths, so keep them outside.
     with zipfile.ZipFile(runtime/'app.zip','w',zipfile.ZIP_DEFLATED,compresslevel=6) as app:
@@ -113,7 +119,7 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument('--zig',default='zig')
     p.add_argument('--cache',type=Path)
-    p.add_argument('--out',type=Path,default=ROOT/'dist/LunarMapStatic-0.4.0-Windows-x64.zip')
+    p.add_argument('--out',type=Path,default=ROOT/'dist/LunarMapStatic-0.4.1-Windows-x64.zip')
     args=p.parse_args()
     dest=args.out.resolve()
     dest.parent.mkdir(parents=True,exist_ok=True)

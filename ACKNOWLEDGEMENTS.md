@@ -1,22 +1,22 @@
 # 致谢与数据来源
 
-LunarMap static 是基于 [Tsukikage 月面地图服务](https://github.com/10deg/Tsukikage) 的衍生项目。地图交互、地貌标注、地名目录与观测计算沿用并改编自上游项目。代码许可见 [MIT 许可证](LICENSE)。
+LunarMap Static 是基于 [Tsukikage 月面地图服务](https://github.com/10deg/Tsukikage) 的衍生项目。地图交互、地貌标注、地名目录与观测计算沿用并改编自上游项目。代码许可见 [MIT 许可证](LICENSE)。
 
 ## 地貌目录与标注
 
-- [IAU 行星命名录](https://planetarynames.wr.usgs.gov/Page/MOON/target) 提供官方地名、地貌分类、位置、直径与命名资料，由 IAU 行星系统命名工作组和 USGS Astrogeology 维护。
-- [月球与行星地名库 LPND](https://lpnd.bao.ac.cn/) 提供中文译名和词条资料，感谢中国科学院国家天文台、国家天文科学数据中心。
-- Christian Legrand 和 Patrick Chevalley 的 [Virtual Moon Atlas](https://www.ap-i.net/avl/en/start) 为本项目提供设计灵感，也为合并目录提供地貌分类和扩充条目。
+- 本项目使用 [IAU 行星命名录](https://planetarynames.wr.usgs.gov/Page/MOON/target) 中的官方地名、地貌分类、位置、直径与命名资料。该名录由 IAU 行星系统命名工作组和 USGS Astrogeology 维护。
+- 本项目使用[月球与行星地名库 LPND](https://lpnd.bao.ac.cn/) 中的中文译名和词条资料，感谢中国科学院国家天文台、国家天文科学数据中心。
+- 本项目的设计受到 Christian Legrand 和 Patrick Chevalley 的 [Virtual Moon Atlas](https://www.ap-i.net/avl/en/start) 启发，合并地貌目录时也参考了其中的分类和条目。
 - 地貌标注算法参考了 Jim Mosher 的 [Lunar Terminator Visualization Tool（LTVT）](https://github.com/fermigas/ltvt/wiki)。
 - Lunar 100 观测目标编号与名称来自 Charles A. Wood 发表在 2004 年 4 月《Sky & Telescope》上的观测清单，参见 [The Lunar 100](https://skyandtelescope.org/observing/the-lunar-100/)。
 
 ## 外部影像
 
-用户可从 NASA、GSFC 和 Arizona State University 的 LROC 团队下载 [WAC Nearside Dawn 100M](https://data.lroc.im-ldi.com/lroc/view_rdr_product/WAC_ROI_NEARSIDE_DAWN_O000N0000_100M)、[WAC Farside Dusk 100M](https://data.lroc.im-ldi.com/lroc/view_rdr_product/WAC_ROI_FARSIDE_DUSK_O000N1800_100M) 或 [2011 年 Nearside Spectacular!](https://lroc.im-ldi.com/images/293)。程序读取用户提供的原始 TIFF 并按正射投影叠加标注。LROC 原图由用户提供。
+用户可从 NASA、GSFC 和 Arizona State University 的 LROC 团队下载 [WAC Nearside Dawn 100M](https://data.lroc.im-ldi.com/lroc/view_rdr_product/WAC_ROI_NEARSIDE_DAWN_O000N0000_100M)、[WAC Farside Dusk 100M](https://data.lroc.im-ldi.com/lroc/view_rdr_product/WAC_ROI_FARSIDE_DUSK_O000N1800_100M) 或 [2011 年 Nearside Spectacular!](https://lroc.im-ldi.com/images/293)。程序读取用户自行下载的原始 TIFF，并按正射投影叠加标注。
 
 ## 内置全月图
 
-基础图包由 [SLDEM2015](https://imbrium.mit.edu/DATA/SLDEM2015/) 与极区 LOLA 高程数据生成，采用 [NASA SVS CGI Moon Kit](https://svs.gsfc.nasa.gov/4720) 的月面色彩资料调色。感谢 NASA、GSFC、MIT、JAXA/SELENE 及 LRO 团队。sta 随附固定光向晕渲的前六层图块。Lite 随附约 500 m/px 的全月晕渲图及 LROC WAC 正面晨光、月背暮光 064P 拼图（NASA/GSFC/Arizona State University）。两个版本均不含原始高程数据。
+本项目使用 [SLDEM2015](https://imbrium.mit.edu/DATA/SLDEM2015/) 与极区 LOLA 高程数据制作基础图包，采用 [NASA SVS CGI Moon Kit](https://svs.gsfc.nasa.gov/4720) 的月面色彩资料调色。感谢 NASA、GSFC、MIT、JAXA/SELENE 及 LRO 团队。Static 随附固定光向晕渲的前六层图块。Lite 随附约 500 m/px 的全月晕渲图及 LROC WAC 正面晨光、月背暮光 064P 拼图（NASA/GSFC/Arizona State University）。两个版本均不含原始高程数据。
 
 ## 星历与运行环境
 
