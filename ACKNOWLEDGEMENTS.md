@@ -23,4 +23,4 @@ LunarMap Static 是基于 [Tsukikage 月面地图服务](https://github.com/10de
 - [NASA/JPL NAIF](https://naif.jpl.nasa.gov/pub/naif/generic_kernels/) 的 SPICE 工具及星历内核用于计算月球位置、月相和观测几何，DE440s 日地月轨道和月球姿态文件为项目裁剪的子集，保留原始系数。随程序提供的文件列于 [SHA256SUMS](SHA256SUMS)。
 - Windows 便携版使用 [CPython](https://www.python.org/)、[NumPy](https://numpy.org/) 和 [SpiceyPy](https://github.com/AndrewAnnex/SpiceyPy)。相关许可见 [licenses](licenses/)。
 
-自 v0.4.2 起，Lite 随包和项目单独提供的正面 64P 影像由 LunarMap 使用 LROC WAC Nearside Dawn 100M 原图重新采样生成。影像来源为 NASA / GSFC / Arizona State University，重采样与 AVIF 编码由本项目完成。月背仍使用官方 064P 影像。
+LunarMap 的正面 64P 修正版（自 v0.4.2 起）和月背 64P 修正版（自 v0.4.3 起）分别从 LROC WAC Nearside Dawn 100M 和 Farside Dusk 100M 原图重采样生成。影像来源为 NASA / GSFC / Arizona State University。重采样与 AVIF 编码由本项目完成。Lite 内置两份修正版，Static 可单独下载金字塔 TIFF。

@@ -1,4 +1,4 @@
-# LunarMap Static 与 Lite 0.4.2
+# LunarMap Static 与 Lite 0.4.3
 
 LunarMap Static 是 [Tsukikage](https://github.com/10deg/Tsukikage) 离线月面地图服务的衍生项目，去除了高程数据及相关功能，改为静态底图，以满足低运算需求的使用场景，也方便衍生体积更小巧的版本。此地图支持浏览全月地形晕渲图和 LROC 实拍拼图，搜索中英文地名、查看地貌轮廓和观测信息、测量球面距离及导出 PNG。
 
@@ -39,23 +39,32 @@ LunarMap Lite 是 LunarMap Static 的轻量分支，省去星历功能，随包�
 
 | 版本 | 全月底图 | LROC 正面与月背 | 观测信息 |
 |---|---|---|---|
-| [Static Windows x64 ZIP](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.2/LunarMapStatic-0.4.2-Windows-x64.zip) | z0–z5，16,384 × 8,192，约 666 m/px | [正面 64P TIFF 单独下载](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.2/LunarMap-near-64P-from-100m.PYR.TIF)，月背选装 | 2000–2050 年星历 |
-| [Lite 跨平台 ZIP](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.2/LunarMapLite-0.4.2-Kernels-Launcher-x64.zip) | 21,824 × 10,912，约 500 m/px | 内置双面 64P | 无星历 |
+| [Static Windows x64 ZIP](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.3/LunarMapStatic-0.4.3-Windows-x64.zip) | z0–z5，16,384 × 8,192，约 666 m/px | [正面 64P TIFF 单独下载](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.3/LunarMap-near-64P-from-100m.PYR.TIF)、[月背 64P TIFF 单独下载](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.3/LunarMap-far-64P-from-100m.PYR.TIF) | 2000–2050 年星历 |
+| [Lite 跨平台 ZIP](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.3/LunarMapLite-0.4.3-Kernels-Launcher-x64.zip) | 21,824 × 10,912，约 500 m/px | 内置正面和月背 64P 修正版 | 无星历 |
 
 [GitHub 发布页](https://github.com/10deg/LunarMap_sta/releases)列出已发布版本、下载文件和 SHA-256 校验值。请按版本号选择对应的 ZIP。
 
-### 月球正面 64P 修正版
+### 正面与月背 64P 修正版
 
-LunarMap 从 [LROC WAC 正面晨光 100M 原图](https://data.lroc.im-ldi.com/lroc/view_rdr_product/WAC_ROI_NEARSIDE_DAWN_O000N0000_100M)重新采样生成了这份底图。它沿用[官方 064P](https://data.lroc.im-ldi.com/lroc/view_rdr_product/WAC_ROI_NEARSIDE_DAWN_O000N0000_064P) 的正射坐标网格和尺寸（7,334 × 7,334，盘心约 474 m/px），影像像素与官方下载版不同。对照 100M 原图，官方 064P 在阿方萨斯、帕里和伯特月溪附近有约 1.2–1.4 km 的向西偏移。重新采样减小了这几处的偏移，地貌标注坐标和月背底图保持不变。
+LunarMap 使用 LROC WAC [正面晨光 100M](https://data.lroc.im-ldi.com/lroc/view_rdr_product/WAC_ROI_NEARSIDE_DAWN_O000N0000_100M)和[月背暮光 100M](https://data.lroc.im-ldi.com/lroc/view_rdr_product/WAC_ROI_FARSIDE_DUSK_O000N1800_100M)原图，经 Lanczos 降采样生成两份 64P 底图。它们沿用官方 064P 的正射坐标网格和尺寸（7,334 × 7,334，盘心约 474 m/px），影像像素与官方下载版不同。地貌标注坐标保持不变。
 
-- **Static**　[下载 64P 金字塔 TIFF](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.2/LunarMap-near-64P-from-100m.PYR.TIF)（约 72 MiB）。ZIP 不含实拍图。将 TIFF 放入 `kernels`，点击「月面显示 → 重新扫描」，选择月球正面 64P。如果已有官方正面 064P 金字塔版，请先关闭程序，将旧文件移出该目录。
-- **Lite**　[下载 64P Q70 图包（.lroc）](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.2/LROC-near-64P-from-100m-Q70.lroc)（约 11 MiB）。v0.4.2 已内置，网页版也使用同一套瓦片。更新旧版目录时请先关闭启动器，将下载文件改名为 `LROC-near-64P-Q70.lroc`，替换 `kernels` 内同名文件。正面 .lroc 只保留一份。
+- **正面**　沿用 v0.4.2 修正版。对照 100M 原图，官方 064P 在阿方萨斯、帕里和伯特月溪附近有约 1.2–1.4 km 的向西偏移。重新采样减小了这几处的偏移。
+- **月背**　v0.4.3 新增。原月背图的偏移较小。以 100M 原图为参照，在 2,561 处抽样对比新旧网页瓦片，估算的影像相对偏移中位数从约 50 米降至约 1.5 米。这个数值反映两幅图的配准差异，不能用来推断绝对定位精度。
+
+| 影像 | Static 金字塔 TIFF | Lite 图包（AVIF Q70） |
+|---|---|---|
+| 正面晨光 | [正面 TIFF · 72 MiB](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.3/LunarMap-near-64P-from-100m.PYR.TIF) | [正面 .lroc · 11 MiB](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.3/LROC-near-64P-from-100m-Q70.lroc) |
+| 月背暮光 | [月背 TIFF · 72 MiB](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.3/LunarMap-far-64P-from-100m.PYR.TIF) | [月背 .lroc · 19 MiB](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.3/LROC-far-64P-from-100m-Q70.lroc) |
+
+- **Static**　ZIP 不含实拍图。按需下载一面或两面的 TIFF，放入 `kernels`，点击「月面显示 → 重新扫描」。如果已有同一面的旧 064P 金字塔图，请先关闭程序，将旧图移出该目录。
+- **Lite**　v0.4.3 已内置两份修正版。更新旧版时，先关闭启动器，将下载的正面和月背图包分别改名为 `LROC-near-64P-Q70.lroc` 和 `LROC-far-64P-Q70.lroc`，替换 `kernels` 内同名文件。每面只保留一份。使用 v0.4.2 的用户只需替换月背图包。
+- **网页版**　[直接查看月背](https://10deg.github.io/LunarMap_sta/#180,0,0,1,orthoFar,1,far)。网页与 Lite 使用相同的瓦片，按视野和缩放级别加载。
 
 ### Lite 版
 
 **LROC 放大查看**　选择月球正面或月背实拍图，滚动鼠标滚轮，顶栏倍率最高可达 **500×**。随包的 64P 影像和扩展 TIFF 均支持此倍率。超过原始像素比例后，画面保留清晰的像素边界，继续放大不会增加影像细节。双击顶栏倍率可恢复到原始像素比例。500× 上限仅适用于 Lite 的 LROC 实拍图。
 
-**先完整解压 ZIP**（约 75 MB），保留以下目录结构。Windows 启动器和 HTML 共用同一份底图。
+**先完整解压 ZIP**（约 72 MB），保留以下目录结构。Windows 启动器和 HTML 共用同一份底图。
 
 ```text
 LunarMapLauncher.exe          Windows x64 可选启动器
@@ -109,11 +118,12 @@ Static 按文件内容识别图层。请保留 `kernels` 中的星历和 `SLDEM-
 
 ## Static 底图下载与选择
 
-正面与月背的 LROC 实拍影像均为选装，独立于全月图分层。下表列出四种正面图，完整列表见程序中的「月面显示 → 图源」。将任意一份 TIFF 放入 `kernels` 即可切换。
+正面与月背的 LROC 实拍影像均为选装，独立于全月图分层。下表列出正背面修正版和三种正面原图，完整列表见程序中的「月面显示 → 图源」。将任意一份 TIFF 放入 `kernels` 即可切换。
 
 | 文件 | 大小 | 分辨率与范围 | 选择建议 |
 |---|---:|---|---|
-| [LunarMap 正面 64P 修正版](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.2/LunarMap-near-64P-from-100m.PYR.TIF) | 约 72 MiB | 7334 × 7334，月球正面正射 | 由 100M 原图重采样，适合日常浏览和查看地貌标注 |
+| [LunarMap 正面 64P 修正版](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.3/LunarMap-near-64P-from-100m.PYR.TIF) | 约 72 MiB | 7334 × 7334，月球正面正射 | 由 100M 原图重采样，适合日常浏览和查看地貌标注 |
+| [LunarMap 月背 64P 修正版](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.3/LunarMap-far-64P-from-100m.PYR.TIF) | 约 72 MiB | 7334 × 7334，月球背面正射 | 由月背暮光 100M 原图重采样，适合与正面修正版配套使用 |
 | [LROC 100M 金字塔 TIFF](https://pds.lroc.im-ldi.com/data/LRO-L-LROC-5-RDR-V1.0/LROLRC_2001/EXTRAS/BROWSE/WAC_ROI/WAC_ROI_NEARSIDE_DAWN/WAC_ROI_NEARSIDE_DAWN_O000N0000_100M.PYR.TIF) | 约 1.51 GiB | 34748 × 34748，月球正面正射 | 低配置电脑优先选用。九级金字塔，缩小时直接读取较小的图块 |
 | [LROC 100M 普通 TIFF](https://pds.lroc.im-ldi.com/data/LRO-L-LROC-5-RDR-V1.0/LROLRC_2001/EXTRAS/BROWSE/WAC_ROI/WAC_ROI_NEARSIDE_DAWN/WAC_ROI_NEARSIDE_DAWN_O000N0000_100M.TIF) | 约 1.12 GiB | 34748 × 34748，月球正面正射 | 与金字塔版原生采样相同，节省约 400 MiB，缩小时需要更多读取和计算 |
 | [LROC 2011 旧版 TIFF](https://lroc.im-ldi.com/ptif/download_file?fName=wac_nearside.tif) | 约 549 MiB | 24000 × 24000，月球正面正射 | 适合看整个月盘，细节少于 100M |
@@ -122,11 +132,11 @@ Static 按文件内容识别图层。请保留 `kernels` 中的星历和 `SLDEM-
 
 **LROC 2011 版**来自 [Nearside Spectacular!](https://lroc.im-ldi.com/images/293)。约 1,300 幅影像拍摄于 2010 年 12 月，赤道太阳入射角从 69° 变到 82°，斜照突出地形起伏。这份历史拼图盘心约 144.8 m/px，缺少地理标签，程序使用官方文件头指纹、文件大小和月盘尺寸匹配标注。
 
-以上四张正面图均为北向上、中心 0°N 0°E 的正射视图，月缘有径向压缩。拍摄时的亮度和阴影固定。改变观测时间只更新星历和几何标注。影像来源为 NASA/GSFC/Arizona State University。
+上表影像均为北向上的正射视图，正面中心为 0°N 0°E，月背中心为 0°N 180°E，月缘有径向压缩。拍摄时的亮度和阴影固定。改变观测时间只更新星历和几何标注。影像来源为 NASA/GSFC/Arizona State University。
 
 ### LROC 正面与月背图
 
-在「月面显示 → 图源」选择「月球正面」或「月球背面」。点击产品编号查看官方说明，点击文件大小下载官方 TIFF。正面 64P 修正版请使用上表的 GitHub 链接。✓ 表示该版本已载入。下载后把原图放入程序旁的 `kernels`，点击「重新扫描」。仅需下载想用的半球和分辨率，每档任选金字塔或普通版即可。
+在「月面显示 → 图源」选择「月球正面」或「月球背面」。点击产品编号查看官方说明，点击文件大小下载官方 TIFF。正面和月背 64P 修正版请使用上表的 GitHub 链接。✓ 表示该版本已载入。下载后把原图放入程序旁的 `kernels`，点击「重新扫描」。仅需下载想用的半球和分辨率，每档任选金字塔或普通版即可。
 
 [正面晨光图](https://data.lroc.im-ldi.com/lroc/view_rdr_product/WAC_ROI_NEARSIDE_DAWN_O000N0000_064P)和[月背暮光图](https://data.lroc.im-ldi.com/lroc/view_rdr_product/WAC_ROI_FARSIDE_DUSK_O000N1800_100M)均提供 004P、008P、016P、032P、064P、128P、256P、100M 八档。节省空间可选 **064P 金字塔版**，每张 7,334 × 7,334，约 72 MiB，盘心约 474 m/px。查看小地貌可选 **100M 金字塔版**，每张 34,748 × 34,748，约 1.51 GiB，盘心 100 m/px。
 

@@ -1,4 +1,4 @@
-﻿LunarMap Static 0.4.2 · Windows x64 便携版
+﻿LunarMap Static 0.4.3 · Windows x64 便携版
 
 星历为 9.82 MB 的日地月裁剪版，支持 2000–2050 年。
 请解压到新文件夹，保留 _internal 内的 app.zip 和 python313.zip 原样。运行 LunarMapStatic.exe。浏览器自动打开内置全月图。
@@ -8,9 +8,10 @@
 
 本项目衍生自 Tsukikage 的月面地图服务 https://github.com/10deg/Tsukikage
 在顶栏“月面显示 → 图源”选择月球正面或背面。点产品编号查看说明，点文件大小下载 TIFF。✓ 表示已载入。
-Static 不内置实拍图。LunarMap 正面 64P 修正版由 LROC 100M 原图重采样，像素与官方 064P 不同，可减小部分月溪附近的偏移。
-下载 https://github.com/10deg/LunarMap_sta/releases/download/v0.4.2/LunarMap-near-64P-from-100m.PYR.TIF
-将文件放入 kernels 后重新扫描。若已有官方正面 064P 金字塔版，请先关闭程序并将旧文件移出 kernels。
+Static 不内置实拍图。正面与月背 64P 修正版由 LunarMap 使用 LROC 100M 原图重新采样，像素与官方 064P 不同。
+正面 https://github.com/10deg/LunarMap_sta/releases/download/v0.4.3/LunarMap-near-64P-from-100m.PYR.TIF
+月背 https://github.com/10deg/LunarMap_sta/releases/download/v0.4.3/LunarMap-far-64P-from-100m.PYR.TIF
+按需下载一面或两面的 TIFF，放入 kernels 后重新扫描。若已有同一面的旧 064P 金字塔图，请先关闭程序并将旧图移出 kernels。
 正面晨光图和月背暮光图各有八档分辨率，均为固定阴影的正射拼图。将所需原图直接放入 kernels。
 064P 金字塔版    7334 × 7334，每张约 72 MiB，盘心约 474 m/px，适合节省空间。
 100M 金字塔版    34748 × 34748，1.51 GiB，九级缩放，低配置电脑推荐。
