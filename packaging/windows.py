@@ -17,7 +17,7 @@ BASE = 'SLDEM-base.lmap'
 BASE_HASH = '1a82d924d9e2c9a78bcfac01af9b17b8e53c68199d01c11e920b932db77c196b'
 KERNELS = (BASE, 'de440s.bsp', 'earth_latest_high_prec.bpc', 'gm_de440.tpc',
            'moon_de440_220930.tf', 'moon_pa_de440_200625.bpc', 'naif0012.tls', 'pck00011.tpc')
-WEB = ('index.html', 'map.js', 'map.css', 'moon-ui.css', 'tsukikage-logo.png')
+WEB = ('index.html', 'map.js', 'touch.js', 'map.css', 'moon-ui.css', 'tsukikage-logo.png')
 
 
 def assets():
@@ -119,7 +119,7 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument('--zig',default='zig')
     p.add_argument('--cache',type=Path)
-    p.add_argument('--out',type=Path,default=ROOT/'dist/LunarMapStatic-0.4.3-Windows-x64.zip')
+    p.add_argument('--out',type=Path,default=ROOT/'dist/LunarMapStatic-0.4.4-Windows-x64.zip')
     args=p.parse_args()
     dest=args.out.resolve()
     dest.parent.mkdir(parents=True,exist_ok=True)

@@ -54,7 +54,8 @@ const REGION_LABEL_CLASSES = new Set(['basin', 'mare', 'lacus', 'sinus', 'palus'
 const MAJOR_REGION_CLASSES = new Set(['mare', 'lacus', 'sinus', 'palus']);
 
 const $ = (id) => document.getElementById(id);
-const zoomButtons = document.querySelectorAll('.zoom-factor');
+// The wide layout removes the sidebar readout on mount. Only update live controls.
+const zoomButtons = document.getElementsByClassName('zoom-factor');
 
 /** The IAU letter of a satellite crater, or an empty string. */
 function satelliteLetter(feature) {
@@ -200,6 +201,7 @@ const state = {
   featureSeq: 0,
   featureTimer: null,
   selected: null,
+  searchTarget: null,
   family: null,
   textDrag: null,
   labelShift: {},
@@ -1096,7 +1098,34 @@ function configureAtlas(info) {
 }
 let scanIssues=[];
 
+// Only the current page remembers adjustments. Both flat projections share one map.
+const brightnessByBase = new Map();
+function brightnessKey() {
+  if (!onDisc()) return 'sldem';
+  const {center, id, name} = state.plate;
+  return [center, id, name].join('/');
+}
+
+function defaultBrightness() {
+  return state.projection === 'ortho' ? 1.2 : 1;
+}
+
+function showBrightness(value) {
+  const slider = $('base-brightness');
+  const text = Math.round(value * 100) + '%';
+  state.brightness = value;
+  slider.value = String(value);
+  paintRange(slider);
+  slider.setAttribute('aria-valuetext', text);
+  $('base-brightness-value').textContent = text;
+}
+
 function describeBase() {
+  const fallback = defaultBrightness();
+  showBrightness(brightnessByBase.get(brightnessKey()) ?? fallback);
+  const percent = Math.round(fallback * 100) + '%';
+  $('base-brightness').title = '双击复位到 ' + percent;
+  $('base-brightness-reset').title = '复位到 ' + percent;
   const status=$('lroc-status');
   const disc=onDisc(), plate=state.plate;
   const empty=!disc && !atlasAvailable;
@@ -1113,6 +1142,9 @@ function describeBase() {
   const projection=$('projection');
   projection.value=state.projection;
   projection.disabled=empty;
+  for (const select of [$('basemap'), projection]) {
+    select.parentElement.dataset.choice = select.selectedOptions[0]?.label || '';
+  }
   for (const option of projection.options) {
     option.disabled=isDiscMode(option.value) ? !preferredPlateId(discCenter(option.value)) : !atlasAvailable;
   }
@@ -2047,7 +2079,13 @@ function displayFeatures() {
   return state.family.members.concat(state.features.filter(f => !isRelated(f)));
 }
 
+function isSearchTarget(feature) {
+  return feature === state.searchTarget ||
+    (feature.id != null && feature.id === state.searchTarget?.id);
+}
+
 function emphasisRank(feature) {
+  if (isSearchTarget(feature)) return 3;
   if (isRelated(feature)) return 2;
   return state.emphasis.has(feature.class) ? 1 : 0;
 }
@@ -2267,30 +2305,37 @@ function paintFeatureLayer(reuse) {
   blitLabels(0,0);
 }
 
+function visibleFeatureItem(feature, related = isRelated(feature)) {
+  // Even a tier-zero search result reserves its box before other captions.
+  const tier = isSearchTarget(feature) ? 1 : labelTier(feature);
+  const pixels = featurePixels(feature);
+  if (!pixels.screen.visible) return null;
+  const centreVisible = pixels.screen.visible !== false && insideScreen(pixels.screen, 0);
+  const anchor = centreVisible ? null : visibleOutlineAnchor(feature, 30);
+  if (!centreVisible && !anchor) return null;
+  return {
+    feature, ...pixels, tier, anchor,
+    partial: !centreVisible && !!anchor,
+    rank: emphasisRank(feature), related,
+  };
+}
+
 function drawFeatures() {
   state.labelHits = [];
   const reuse = selectionOnlyLayout && Array.isArray(labelPlacements);
   selectionOnlyLayout = false;
   const classes = new Set(activeFeatureClasses());
-  if ((!state.labels || !classes.size) && !state.family?.members) return;
+  const ordinaryVisible = state.labels && classes.size;
+  if (!ordinaryVisible && !state.family?.members && !state.searchTarget) return;
   const visible = [];
-  for (const feature of displayFeatures()) {
-    const rank = emphasisRank(feature);
-    const related = rank === 2;
+  const candidates = ordinaryVisible || state.family?.members ? displayFeatures() : [];
+  for (const feature of candidates) {
+    const related = isRelated(feature);
     if (!related && (!classes.has(feature.class)
         || (!state.satellites && satelliteLetter(feature))
         || Number(state.density[feature.class] ?? 1) <= 0)) continue;
-    const tier = labelTier(feature);
-    const pixels = featurePixels(feature);
-    if (!pixels.screen.visible) continue;
-    const centreVisible = pixels.screen.visible !== false && insideScreen(pixels.screen, 0);
-    const anchor = centreVisible ? null : visibleOutlineAnchor(feature, 30);
-    if (!centreVisible && !anchor) continue;
-    visible.push({
-      feature, ...pixels, tier, anchor,
-      partial: !centreVisible && !!anchor,
-      rank, related,
-    });
+    const item = visibleFeatureItem(feature, related);
+    if (item) visible.push(item);
   }
   const keep = densityGateSet(visible.map(item => item.feature));
   // Broad formations can share the view, such as two rings of the same basin.
@@ -2298,6 +2343,12 @@ function drawFeatures() {
   const majorDiameter = Math.min(state.width, state.height) / 3;
   const items = visible.filter(item => item.related || densityPasses(item.feature, keep,
     Boolean(item.feature.outline) && item.diameterPx >= majorDiameter));
+  // A search result can be absent from the viewport response at low zoom.
+  // Prefer its geometry when available, without changing the ordinary density quota.
+  if (state.searchTarget && !items.some(item => isSearchTarget(item.feature))) {
+    const target = visibleFeatureItem(state.features.find(isSearchTarget) || state.searchTarget);
+    if (target) items.push(target);
+  }
   // Emphasized classes are painted last so their markers sit above every
   // ordinary class; within each group the old tier/size order is unchanged.
   const markerItems = [...items].sort((left, right) =>
@@ -2321,7 +2372,6 @@ function drawFeatures() {
     return;
   }
   state.textTracks = {};
-  labelPlacements = [];
   const painted = [];
   const occupied = [];
   // Higher tiers reserve their captions first.  Within a tier, larger features
@@ -2341,7 +2391,6 @@ function drawFeatures() {
     const placement = layoutFeatureLabel(item, occupied, chosen);
     if (!placement) continue;
     painted.push(placement);
-    labelPlacements.push(placement);
     const box = placement.box;
     state.labelHits.push({
       feature: item.feature,
@@ -2356,7 +2405,6 @@ function drawFeatures() {
     const placement = layoutFeatureLabel(item, [], true);
     if (!placement) continue;
     painted.push(placement);
-    labelPlacements.push(placement);
     const box = placement.box;
     state.labelHits.push({
       feature: item.feature,
@@ -2366,6 +2414,7 @@ function drawFeatures() {
   // Paint the ordinary captions first and the emphasized class last, so an
   // emphasized name is literally on top as well as first in the layout.
   painted.sort((left, right) => emphasisRank(left.feature) - emphasisRank(right.feature));
+  labelPlacements = painted;
   for (const placement of painted) paintFeatureLabel(placement);
 }
 
@@ -3217,6 +3266,16 @@ function placeFeatureLabel(item, occupied, force = false) {
 }
 
 function featureAt(sx, sy) {
+  // The temporary caption remains clickable when its ordinary layer is off.
+  if (state.searchTarget) {
+    const hit = state.labelHits.find(h => isSearchTarget(h.feature));
+    if (hit) {
+      if (sx >= hit.left - 2 && sx <= hit.right + 2 &&
+          sy >= hit.top - 2 && sy <= hit.bottom + 2) return hit.feature;
+      const {screen} = featurePixels(hit.feature);
+      if (screen.visible !== false && Math.hypot(screen.x - sx, screen.y - sy) <= 8) return hit.feature;
+    }
+  }
   if (!state.labels && !state.family?.members) return null;
   if (!screenToLonLat(sx,sy)) return null;
   const classes = new Set(activeFeatureClasses());
@@ -3742,8 +3801,22 @@ async function toggleFamily() {
   }
 }
 
-function selectFeature(feature) {
+// Search is the only selection that changes which captions participate in layout.
+function selectSearchResult(feature) {
+  state.searchTarget = feature;
+  labelPlacements = null;
+  selectFeature(feature);
+}
+
+function clearSearchTarget() {
+  if (!state.searchTarget) return;
+  state.searchTarget = null;
+  labelPlacements = null;
+}
+
+function selectFeature(feature, showDetails = true) {
   state.selectedMark = null;
+  if (!feature || !isSearchTarget(feature)) clearSearchTarget();
   state.selected = feature;
   if (state.family && state.family.id !== feature?.family_id) clearFamily();
   else syncFamilyButton();
@@ -3839,7 +3912,7 @@ function selectFeature(feature) {
       }
     }
   }
-  wideUI.selection(feature);
+  wideUI.selection(showDetails ? feature : null);
   // The clicked feature's name is highlighted in the same boxes the last pass
   // reserved: a selection must not re-run avoidance and move every neighbour.
   selectionOnlyLayout = true;
@@ -3855,8 +3928,7 @@ function focusFeature(feature) {
     state.disc={...discPoint(feature.lon,feature.lat),k:Math.max(4,state.disc.k)};
     updatePositionReadout(feature.lon,feature.lat);
     clampCenter();
-    labelPlacements=null;
-    selectFeature(feature);
+    selectSearchResult(feature);
     scheduleFeatures();
     scheduleViewSave();
     return;
@@ -3872,7 +3944,7 @@ function focusFeature(feature) {
   state.centerLat = feature.lat;
   updatePositionReadout(feature.lon,feature.lat);
   clampCenter();
-  selectFeature(feature);
+  selectSearchResult(feature);
   render();
   scheduleFeatures();
   scheduleViewSave();
@@ -3884,6 +3956,10 @@ function updateFeatureCount() {
     if (state.family?.members) {
       const count = state.labelHits.filter(hit => isRelated(hit.feature)).length;
       el.textContent = `${state.labelHits.length} 个名称 · ${count} 个同组名称`;
+      return;
+    }
+    if (state.searchTarget && state.labelHits.some(hit => isSearchTarget(hit.feature))) {
+      el.textContent = `${state.labelHits.length} 个名称`;
       return;
     }
     el.textContent = state.featureTotal
@@ -4145,7 +4221,7 @@ function refreshLayerLanguage() {
       ? ` · ${layer.count} 个` : ''}`;
     paintClassChip(chip, layer.id);
   }
-  if (state.selected) selectFeature(state.selected);
+  if (state.selected) selectFeature(state.selected, !$('map-window-info').hidden);
   else render();
 }
 
@@ -4399,6 +4475,7 @@ function clearManualMarks() {
 }
 
 function selectManualMark(mark) {
+  clearSearchTarget();
   state.selected = null;
   clearFamily();
   state.selectedMark = mark;
@@ -5573,6 +5650,8 @@ const wideUI = {
     const resize=new ResizeObserver(position);
     for (const node of [header,layer,corner,readout,$('scale-bar'),...panels]) resize.observe(node);
     const outside=e=>{
+      // Keep the tool accessible for the next tap in the touch measurement cycle.
+      if (e.pointerType==='touch' && measure.on && (e.target===canvas || e.target===stage)) return;
       if (!more.contains(e.target) && !$('measure-home').contains(e.target)) tools(false);
     };
     document.addEventListener('pointerdown',outside,true);
@@ -5636,9 +5715,8 @@ function wire() {
   if ($('map-fullscreen')) {
     $('map-fullscreen').addEventListener('click', () => setMapFullscreen(true));
   }
-  if ($('map-measure')) {
-    $('map-measure').addEventListener('click', () => setMapMeasure(!measure.on));
-  }
+  wireMapTouch();
+  if ($('map-measure')) wireMeasureButton();
   const search = $('search-form');
   search.addEventListener('submit', runSearch);
   for (const type of ['focusin', 'pointerdown']) {
@@ -5907,23 +5985,20 @@ function wire() {
     state.mountainOutlines = event.target.checked;
     render();
   });
-  function displayValue(id, text) {
-    $(id + '-value').textContent = text;
-    $(id).setAttribute('aria-valuetext', text);
-  }
-  if ($('base-brightness')) {
-    const brightness = $('base-brightness');
-    const applyBrightness = () => {
-      state.brightness = Number(brightness.value) || 1;
-      displayValue('base-brightness', Math.round(state.brightness * 100) + '%');
-      render();
-    };
-    brightness.addEventListener('input', applyBrightness);
-    brightness.addEventListener('dblclick', () => {
-      brightness.value = '1';
-      applyBrightness();
-    });
-  }
+  const brightness = $('base-brightness');
+  brightness.addEventListener('input', () => {
+    const value = Number(brightness.value);
+    brightnessByBase.set(brightnessKey(), value);
+    showBrightness(value);
+    render();
+  });
+  const resetBrightness = () => {
+    brightnessByBase.delete(brightnessKey());
+    showBrightness(defaultBrightness());
+    render();
+  };
+  brightness.addEventListener('dblclick', resetBrightness);
+  $('base-brightness-reset').addEventListener('click', resetBrightness);
   $('clear-selection').addEventListener('click', () => {
     selectFeature(null);
   });

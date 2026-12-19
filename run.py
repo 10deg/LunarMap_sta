@@ -23,8 +23,9 @@ else:
 from basemaps import Basemaps, WAC_PRODUCTS
 from service import MapService
 
-VERSION = '0.4.3'
-MIME = {'map.js':'text/javascript; charset=utf-8', 'map.css':'text/css',
+VERSION = '0.4.4'
+MIME = {'map.js':'text/javascript; charset=utf-8', 'touch.js':'text/javascript; charset=utf-8',
+        'map.css':'text/css',
         'moon-ui.css':'text/css', 'tsukikage-logo.png':'image/png', 'index.html':'text/html; charset=utf-8'}
 
 

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>月面地图 · LunarMap Static 0.4.3</title>
+<title>月面地图 · LunarMap Static 0.4.4</title>
 <link rel="icon" type="image/png" href="/static/tsukikage-logo.png">
 <link rel="stylesheet" href="/static/map.css">
 <link rel="stylesheet" href="/static/moon-ui.css">
@@ -19,7 +19,7 @@
       <img class="moon-mark" src="/static/tsukikage-logo.png" alt="">
       <h1>LunarMap Static</h1>
     </a>
-    <span class="map-version" id="map-version">0.4.3</span>
+    <span class="map-version" id="map-version">0.4.4</span>
     <button class="map-icon-button ghost" type="button" id="map-layout-reset" title="恢复默认工作区布局" aria-label="恢复默认工作区布局">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM8 5v14m8-14v14"/></svg>
     </button>
@@ -102,21 +102,23 @@
           <input id="lroc-file" type="file" multiple hidden>
         </div>
         <output id="lroc-status" role="status" hidden></output>
-        <label class="field projection-field" title="等距圆柱和墨卡托切换至全月图，正射切换至对应半球上次使用的 LROC 影像。墨卡托显示南北纬 85° 之间。">
+        <label class="field projection-field" title="等距圆柱和墨卡托切换至全月图，月球正面和月球背面使用对应半球上次选择的 LROC 正射影像。墨卡托显示南北纬 85° 之间。">
           <span>投影</span>
           <select id="projection">
             <option value="equirect">等距圆柱</option>
             <option value="mercator">墨卡托</option>
-            <option value="ortho" disabled>正射 · 月球正面</option>
-            <option value="orthoFar" disabled>正射 · 月球背面</option>
+            <option value="ortho" disabled>月球正面</option>
+            <option value="orthoFar" disabled>月球背面</option>
           </select>
         </label>
-        <label class="field" title="只调整底图亮度，不影响地貌标注">
-          <span>底图亮度</span>
+        <div class="field brightness-field" title="只调整底图亮度，不影响地貌标注">
+          <span><label for="base-brightness">底图亮度</label></span>
           <input id="base-brightness" type="range" min="0.4" max="3" step="0.05" value="1"
                  title="双击复位到 100%">
           <output id="base-brightness-value" for="base-brightness">100%</output>
-        </label>
+          <button id="base-brightness-reset" class="ghost mini" type="button"
+                  aria-label="复位底图亮度" title="复位底图亮度">复位</button>
+        </div>
         <dl class="facts static-facts">
           <dt>尺寸</dt><dd id="image-size" title="SLDEM2015 + LOLA，固定西向 12° 地形晕渲">184320 × 92160</dd>
           <dt id="sample-title">赤道采样</dt><dd id="image-sampling">59.2 m/px</dd>
@@ -514,6 +516,7 @@
 </footer>
 
 
+<script src="/static/touch.js"></script>
 <script src="/static/map.js"></script>
 </body>
 </html>

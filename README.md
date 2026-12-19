@@ -1,15 +1,12 @@
-# LunarMap Static 与 Lite 0.4.3
+# LunarMap Static 与 Lite 0.4.4
 
 LunarMap Static 是 [Tsukikage](https://github.com/10deg/Tsukikage) 离线月面地图服务的衍生项目，去除了高程数据及相关功能，改为静态底图，以满足低运算需求的使用场景，也方便衍生体积更小巧的版本。此地图支持浏览全月地形晕渲图和 LROC 实拍拼图，搜索中英文地名、查看地貌轮廓和观测信息、测量球面距离及导出 PNG。
 
 LunarMap Lite 是 LunarMap Static 的轻量分支，省去星历功能，随包附带全月晕渲图和月球正背面实拍图。解压后可直接用浏览器打开，Windows x64 用户也可通过随附的启动器自动加载底图。
 
-## branches
+[LunarMap 在线版](https://10deg.github.io/LunarMap_sta/) 基于 Lite，通过 GitHub Pages 提供。用手机、平板或电脑打开链接即可看图，无需安装程序或选择底图目录。首次打开默认显示月球正面。浏览器先加载当前视野所需的瓦片，平移、缩放或切换底图时再按需加载。在线版支持中英文地貌搜索、标注、测量和 PNG 导出，可临时导入本地底图。在线底图需要联网，观测时间和星历功能请使用 Static。
 
-**[在线打开 LunarMap Lite](https://10deg.github.io/LunarMap_sta/)** · GitHub Pages 网页版按当前视野加载底图，无需下载 ZIP 或选择目录。首次打开默认显示月球正面正射图，切换底图时再加载相应影像。网页端支持中英文搜索、地貌标注、测距、手动标记和 PNG 导出，不含星历。
-
-- [`main`](https://github.com/10deg/LunarMap_sta/tree/main) 为项目主分支。Static 和 Lite 离线版请从 [Releases](https://github.com/10deg/LunarMap_sta/releases/latest) 下载。
-- [`gh-pages`](https://github.com/10deg/LunarMap_sta/tree/gh-pages) 为网页版发布分支，仅存放页面、图标、地名库和底图瓦片。网页版独立更新。
+仓库的 [`main`](https://github.com/10deg/LunarMap_sta/tree/main) 分支维护 Static 源码和离线版发布流程，Static 与 Lite 的安装包通过 [GitHub Releases](https://github.com/10deg/LunarMap_sta/releases/latest) 分发。[`gh-pages`](https://github.com/10deg/LunarMap_sta/tree/gh-pages) 分支存放在线版页面、图标、地名库和底图瓦片，可独立于离线版更新。
 
 ## 特别致谢
 
@@ -20,12 +17,23 @@ LunarMap Lite 是 LunarMap Static 的轻量分支，省去星历功能，随包�
 
 更多项目和资料见[致谢与数据来源](ACKNOWLEDGEMENTS.md)。
 
-### 地图操作
+## 地图操作
 
 - 顶栏左侧可设置地貌标注、搜索地名。底图和投影可直接切换。点击左上角图标或标题可在新标签页打开 GitHub 项目，离线看图无需联网。
+- 搜索地貌并点选结果后，地图会跳转到目标并临时优先显示其名称。即使标注密度低、缩放倍率小、名称需要避让，或已关闭地貌标注及对应分类，搜索目标仍会显示。平移、缩放后，目标在视野内时仍可见。取消选择或改选其他地貌后恢复原有显示规则。
+- LROC 的投影选项为「月球正面」和「月球背面」。正面默认亮度为 **120%**，背面和全月图为 **100%**。本次打开期间各底图分别记住亮度。触屏轻点滑条右侧的「复位」，鼠标双击滑条，即可恢复当前底图的默认亮度。
 - 点击顶栏的月面显示设置按钮可调整底图和标注显示。点击地图空白处仍保留设置窗口，按 Esc 或点击关闭按钮可收起。
-- 选中地貌后，详情在浮窗中显示。拖动标题栏可移动窗口，图钉按钮可固定位置。右下角显示经纬度，可一键复制。
+- 打开地貌详情后，可在浮窗中查看资料。拖动标题栏可移动窗口，图钉按钮可固定位置。在线版在手机竖屏下使用可折叠的底部详情栏，在平板横屏下使用靠边浮窗。右下角显示经纬度，可一键复制。
 - Static 的观测时间和月相摘要在右下角。点击相应摘要可展开观测信息或月球信息。点击右上角箭头收起顶栏时，两栏一并隐藏，经纬度仍可见。再次展开顶栏后，两栏恢复为摘要。Lite 仅保留经纬度和复制按钮。
+
+### 触屏与鼠标操作
+
+手机竖屏时，测量、标尺、缩放、视角复位、全屏和导出按钮在底图与投影选项下方单独显示一行。月球正面和背面显示缩放倍率，全月图同时显示缩放层级和倍率。在线版全屏时可轻点右上角「退出」返回。
+
+- **平移与缩放**　单指拖动平移。双指捏合或张开时，地图围绕两指中点缩放，移动两指可同时平移。抬起一根手指后，另一根可继续拖动。拖动和缩放不会打开地貌详情。
+- **地貌详情**　轻点地貌只高亮，再点同一地貌打开详情。双击或长按约半秒也可直接打开。轻点另一处地貌切换高亮，轻点空白处取消选中并关闭详情。
+- **触屏测量**　轻点「测量」后单指拖动，测量两点间的月面距离。再点一次，图标变为圆规，从圆心向外拖动画圆并读取半径。第三次点按关闭测量。切换工具或关闭测量会清除图形，双指缩放和平移会保留测量结果。
+- **鼠标操作**　单击地貌打开详情，拖动空白处平移，滚轮以光标为中心缩放。单击「测量」开启或关闭工具。开启后拖动测距，按住 Shift 拖动画圆，按住中键拖动可平移地图。
 
 ### 手动标记（Static 与 Lite）
 
@@ -35,14 +43,18 @@ LunarMap Lite 是 LunarMap Static 的轻量分支，省去星历功能，随包�
 
 ## 下载与启动
 
+[v0.4.4 发布说明](https://github.com/10deg/LunarMap_sta/releases/tag/v0.4.4) · [下载 SHA-256 校验清单](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.4/SHA256SUMS-0.4.4.txt)
+
+两个离线版均已加入触屏手势、直线与圆规测量、搜索目标临时标注和底图亮度复位。正面与月背修正版底图沿用 v0.4.3，已有图包可继续使用。
+
 两个版本都支持离线搜索、地貌标注、测量和 PNG 导出。请使用支持 AVIF 的新版浏览器。Windows 程序未签名，无需另装 Python。
 
 | 版本 | 全月底图 | LROC 正面与月背 | 观测信息 |
 |---|---|---|---|
-| [Static Windows x64 ZIP](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.3/LunarMapStatic-0.4.3-Windows-x64.zip) | z0–z5，16,384 × 8,192，约 666 m/px | [正面 64P TIFF 单独下载](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.3/LunarMap-near-64P-from-100m.PYR.TIF)、[月背 64P TIFF 单独下载](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.3/LunarMap-far-64P-from-100m.PYR.TIF) | 2000–2050 年星历 |
-| [Lite 跨平台 ZIP](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.3/LunarMapLite-0.4.3-Kernels-Launcher-x64.zip) | 21,824 × 10,912，约 500 m/px | 内置正面和月背 64P 修正版 | 无星历 |
+| **[Static Windows x64 · 下载 ZIP](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.4/LunarMapStatic-0.4.4-Windows-x64.zip)** | z0–z5，16,384 × 8,192，约 666 m/px | [正面 64P TIFF 单独下载](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.3/LunarMap-near-64P-from-100m.PYR.TIF)、[月背 64P TIFF 单独下载](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.3/LunarMap-far-64P-from-100m.PYR.TIF) | 2000–2050 年星历 |
+| **[Lite 跨平台 · 下载 ZIP](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.4/LunarMapLite-0.4.4-Kernels-Launcher-x64.zip)** | 21,824 × 10,912，约 500 m/px | 内置正面和月背 64P 修正版 | 无星历 |
 
-[GitHub 发布页](https://github.com/10deg/LunarMap_sta/releases)列出已发布版本、下载文件和 SHA-256 校验值。请按版本号选择对应的 ZIP。
+解压前可将 ZIP 的 SHA-256 与校验清单对照。Windows 用户可在 ZIP 所在目录打开 PowerShell，运行 `Get-FileHash -Algorithm SHA256 *0.4.4*.zip`。
 
 ### 正面与月背 64P 修正版
 
@@ -57,7 +69,7 @@ LunarMap 使用 LROC WAC [正面晨光 100M](https://data.lroc.im-ldi.com/lroc/v
 | 月背暮光 | [月背 TIFF · 72 MiB](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.3/LunarMap-far-64P-from-100m.PYR.TIF) | [月背 .lroc · 19 MiB](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.3/LROC-far-64P-from-100m-Q70.lroc) |
 
 - **Static**　ZIP 不含实拍图。按需下载一面或两面的 TIFF，放入 `kernels`，点击「月面显示 → 重新扫描」。如果已有同一面的旧 064P 金字塔图，请先关闭程序，将旧图移出该目录。
-- **Lite**　v0.4.3 已内置两份修正版。更新旧版时，先关闭启动器，将下载的正面和月背图包分别改名为 `LROC-near-64P-Q70.lroc` 和 `LROC-far-64P-Q70.lroc`，替换 `kernels` 内同名文件。每面只保留一份。使用 v0.4.2 的用户只需替换月背图包。
+- **Lite**　自 v0.4.3 起已内置两份修正版。更新旧版时，先关闭启动器，将下载的正面和月背图包分别改名为 `LROC-near-64P-Q70.lroc` 和 `LROC-far-64P-Q70.lroc`，替换 `kernels` 内同名文件。每面只保留一份。仅更新底图时，v0.4.2 用户只需替换月背图包。使用触屏手势请升级完整程序。
 - **网页版**　[直接查看月背](https://10deg.github.io/LunarMap_sta/#180,0,0,1,orthoFar,1,far)。网页与 Lite 使用相同的瓦片，按视野和缩放级别加载。
 
 ### Lite 版
@@ -157,7 +169,7 @@ Static 按文件内容识别图层。请保留 `kernels` 中的星历和 `SLDEM-
 
 - 鼠标滚轮以光标为中心缩放，拖动平移。按 Esc 退出全屏。搜索中英文名后点选结果。点选地貌可读中英文名、位置、直径、类别、备注及现有命名资料。Static 可展开「月球信息」查看全部 17 项。观测位置初始为北纬 30°、东经 120°，时区 UTC+8。
 - 搜索框左侧的「地貌标注」箭头展开设置。几何标注默认收起，点击后在标注设置下方展开。勾选「仅环形坑轮廓」可隐藏其他地貌轮廓。默认密度随窗口和候选地貌数量变化，手动调节后固定，复位恢复自动。MAX 在已启用的分类里解除直径筛选，低倍率下耗时会增加。
-- 开启测量，拖动量球面距离，Shift 拖动量圆半径。采用 1737.4 km 球半径，忽略高程起伏。工具栏下载按钮导出当前画布 PNG，含可见标注。
+- 直线测距和画圆测量采用 1737.4 km 球半径，忽略高程起伏。工具栏下载按钮导出当前画布 PNG，含可见标注。
 
 ## Static 数据规格
 

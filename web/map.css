@@ -945,6 +945,21 @@ button.map-detail-toggle::before { order: 1; }
 #map-display > .field:has(output) { grid-template-columns: 4.5em minmax(0, 1fr) 3.5em; }
 #map-display output { text-align: right; font-size: var(--ui-small); color: var(--ink); }
 #map-display input[type="range"] { height: 18px; cursor: ew-resize; }
+#base-brightness-reset { display: none; }
+@media (pointer: coarse), (any-pointer: coarse) {
+  #map-display > .field.brightness-field {
+    grid-template-columns: 4em minmax(0, 1fr) 3.2em 44px;
+    column-gap: 4px;
+  }
+  #map-display #base-brightness { height: 36px; }
+  #base-brightness-reset {
+    display: block;
+    min-height: 36px;
+    padding: 0;
+    white-space: nowrap;
+    touch-action: manipulation;
+  }
+}
 
 
 #map-display { container-type: inline-size; }
@@ -1076,7 +1091,13 @@ body.map-fullscreen .map-shell {
 }
 .map-fullscreen .map-stage { outline: none; border-radius: 0; }
 .map-stage.dragging { cursor: grabbing; }
-#map-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#map-canvas {
+  position: absolute; inset: 0; width: 100%; height: 100%; display: block;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
 
 .map-loading {
   position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
@@ -1590,6 +1611,73 @@ body.map-fullscreen #map-corner {display:none}
   .wide-sources .projection-field select {width:100%;font-size:12px;padding-inline:1px}
   .map-annotation-panes {max-height:calc(100dvh - 252px)}
 }
+
+/* Keep the view tools on their own row below the map selectors. */
+@media (pointer:coarse) and (orientation:portrait) and (max-width:760px) {
+  html[data-ui] #map-header .wide-sources {width:100%}
+  #map-header #fit span {display:none}
+  #map-header #fit svg {display:block}
+  #map-header #wide-more {display:none}
+  #map-header #measure-home {display:block}
+  html[data-ui] #map-header .map-navigation {--bar-control:40px}
+  html[data-ui] #map-header .header-actions {
+    display:grid;
+    grid-template-columns:repeat(3,minmax(0,1fr)) auto repeat(4,minmax(0,1fr));
+    width:100%;
+    gap:clamp(1px,5vw - 15px,5px);
+  }
+  #map-header .header-view-actions {display:contents}
+  html[data-ui] #map-header .header-actions button:not(#zoom-factor) {
+    width:100%;
+    min-width:0;
+    margin:0;
+    padding:0;
+  }
+  #map-header #zoom-label {min-width:6ch;font-size:clamp(11px,3.4vw,14px)}
+  #map-header #zoom-label:has(.zoom-level:not(:empty)) {min-width:12ch}
+  #map-header #zoom-label .zoom-level {display:inline}
+  html[data-ui] #map-header #zoom-factor {padding:0;font:inherit}
+}
+
+/* Keep the native select as the hit target. The transparent copy measures
+   the current label so the chevron follows both short and long choices. */
+@media (pointer:coarse) and (orientation:portrait) and (max-width:760px) and (forced-colors:none) {
+  #map-header .wide-sources .projection-field[data-choice] {
+    position:relative;
+    --choice-tail:18px;
+  }
+  #map-header .wide-sources .projection-field[data-choice] select,
+  #map-header .wide-sources .projection-field[data-choice]::after {
+    font-size:var(--command-text,12px);
+    font-weight:500;
+    font-variant-numeric:tabular-nums;
+  }
+  #map-header .wide-sources .projection-field[data-choice] select {
+    -webkit-appearance:none;
+    appearance:none;
+    text-align:center;
+    text-align-last:center;
+    padding-inline:4px calc(4px + var(--choice-tail));
+    text-overflow:ellipsis;
+  }
+  #map-header .wide-sources .projection-field[data-choice]::after {
+    content:attr(data-choice) / "";
+    pointer-events:none;
+    position:absolute;
+    left:50%;
+    top:50%;
+    transform:translate(-50%,-50%);
+    width:max-content;
+    max-width:calc(100% - 10px);
+    box-sizing:border-box;
+    padding-right:var(--choice-tail);
+    white-space:nowrap;
+    overflow:hidden;
+    color:transparent;
+    background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23c2cfde' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") right center no-repeat;
+  }
+}
+
 @container (min-width:360px) and (max-width:499px) {
   #map-header #labels-toggle {padding-inline:4px}
   #map-header #wide-more {width:24px}
