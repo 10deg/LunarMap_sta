@@ -1,0 +1,15 @@
+.DS_Store
+__pycache__/
+*.py[cod]
+.venv/
+node_modules/
+.zig-cache/
+/dist/
+/exports/
+/kernels/
+*.lmap
+*.lroc
+*.atlas
+*.tif
+*.tiff
+*.zip
