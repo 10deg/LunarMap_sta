@@ -1758,10 +1758,10 @@ html[data-ui] #label-classes .cls-chip[data-state="emphasis"] {
 }
 .wide-sources { flex:none }
 .map-header .brand {
+  color:inherit; text-decoration:none;
   flex:none; height:calc(var(--bar-control) + 10px); padding:4px 10px 4px 7px; gap:6px;
 }
 .map-header .brand h1 { font-weight:600;letter-spacing:-.25px }
-.map-header .brand h1 a { color:inherit; font:inherit; text-decoration:none }
 .wide-sources .projection-field { margin:0;gap:6px;min-width:0 }
 .wide-sources .projection-field span { margin:0;font-size:12px;color:var(--ink-dim);font-weight:500 }
 .wide-sources .projection-field select {
@@ -2037,6 +2037,7 @@ html.large-ui {
   }
   html[data-ui] #map-header .moon-bar {--bar-control:var(--header-control-height)}
   html[data-ui] #map-header {--header-control-height:40px}
+  html[data-ui] #map-header #map-measure svg {width:22px;height:22px}
   html[data-ui] #map-header-grip {width:40px;min-height:40px}
   html[data-ui] #map-header #map-label-options-toggle {width:36px}
   html[data-ui] #map-header #search-input {font-size:16px}
@@ -2127,15 +2128,16 @@ html.large-ui {
 </svg>
 <main class="map-shell" id="map-shell">
   <aside class="map-sidebar map-sidebar-left" id="map-left" aria-label="左栏">
-    <div class="brand moon-bar" title="LunarMap Lite 0.4.2">
+    <a class="brand moon-bar" href="https://github.com/10deg/LunarMap_sta" target="_blank" rel="noopener noreferrer"
+       aria-label="LunarMap Lite · 在新标签页打开 GitHub 项目" title="在新标签页打开 GitHub 项目 · LunarMap Lite 0.4.2">
       <img class="moon-mark" alt="">
       <script>document.currentScript.previousElementSibling.src = document.querySelector('link[rel=icon]').href</script>
-      <h1><a href="https://github.com/10deg/LunarMap_sta" target="_blank" rel="noopener noreferrer" title="在新标签页打开 GitHub 项目">LunarMap Lite</a></h1>
-      <span class="map-version" id="map-version">0.4.2</span>
-      <button class="map-icon-button ghost" type="button" id="map-layout-reset" title="恢复默认工作区布局" aria-label="恢复默认工作区布局">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM8 5v14m8-14v14"/></svg>
-      </button>
-    </div>
+      <h1>LunarMap Lite</h1>
+    </a>
+    <span class="map-version" id="map-version">0.4.2</span>
+    <button class="map-icon-button ghost" type="button" id="map-layout-reset" title="恢复默认工作区布局" aria-label="恢复默认工作区布局">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM8 5v14m8-14v14"/></svg>
+    </button>
     <section class="map-window" id="map-window-display" data-map-window="left" aria-label="月面显示">
       <header class="map-window-head" id="map-window-display-head" title="拖动标题移动月面显示">
         <h2>月面显示</h2>
@@ -2529,7 +2531,7 @@ html.large-ui {
 </footer>
 
 
-<script id="sources" type="application/json">{"widths":[512,1024,2048,4096,8192,21824],"plates":[{"id":"near","name":"LROC-near-64P-Q70.lroc","center":0,"size":7334,"origin":3666.9999999999986,"scale":473.802350422689,"code":"064P","levels":[{"w":7334,"tile":512,"tiled":true},{"w":3667,"tile":512,"tiled":true},{"w":1833,"tile":512,"tiled":true},{"w":916,"tile":512,"tiled":true},{"w":458,"tile":512,"tiled":true},{"w":229,"tile":512,"tiled":true}],"avif":true,"tiled":true,"embedded":true,"remote":true},{"id":"far","name":"LROC-far-64P-Q70.lroc","center":180,"size":7334,"origin":3666.9999999999986,"scale":473.802350422689,"code":"064P","levels":[{"w":7334,"tile":512,"tiled":true},{"w":3667,"tile":512,"tiled":true},{"w":1833,"tile":512,"tiled":true},{"w":916,"tile":512,"tiled":true},{"w":458,"tile":512,"tiled":true},{"w":229,"tile":512,"tiled":true}],"avif":true,"tiled":true,"embedded":true,"remote":true}],"wac":[{"code":"100M","size":34748,"scale":100,"pyramid":1617959634,"plain":1207702296},{"code":"256P","size":29336,"scale":118.45058759433391,"pyramid":1162755888,"plain":860836392},{"code":"128P","size":14668,"scale":236.90117518866782,"pyramid":295935822,"plain":215268376},{"code":"064P","size":7334,"scale":473.80235037733564,"pyramid":75445140,"plain":53847036},{"code":"032P","size":3667,"scale":947.6047007546713,"pyramid":20321970,"plain":13462369},{"code":"016P","size":1834,"scale":1895.2094015093426,"pyramid":5573904,"plain":3368036},{"code":"008P","size":917,"scale":3790.418803018685,"pyramid":1378422,"plain":842617},{"code":"004P","size":459,"scale":7580.83760603737,"pyramid":329052,"plain":211705}]}</script>
+<script id="sources" type="application/json">{"widths":[512,1024,2048,4096,8192,21824],"plates":[{"id":"near","name":"LROC-near-64P-from-100m-Q70.lroc","center":0,"size":7334,"origin":3666.9999999999986,"scale":473.802350422689,"code":"064P","levels":[{"w":7334,"tile":512,"tiled":true},{"w":3667,"tile":512,"tiled":true},{"w":1833,"tile":512,"tiled":true},{"w":916,"tile":512,"tiled":true},{"w":458,"tile":512,"tiled":true},{"w":229,"tile":512,"tiled":true}],"avif":true,"tiled":true,"embedded":true,"remote":true},{"id":"far","name":"LROC-far-64P-Q70.lroc","center":180,"size":7334,"origin":3666.9999999999986,"scale":473.802350422689,"code":"064P","levels":[{"w":7334,"tile":512,"tiled":true},{"w":3667,"tile":512,"tiled":true},{"w":1833,"tile":512,"tiled":true},{"w":916,"tile":512,"tiled":true},{"w":458,"tile":512,"tiled":true},{"w":229,"tile":512,"tiled":true}],"avif":true,"tiled":true,"embedded":true,"remote":true}],"wac":[{"code":"100M","size":34748,"scale":100,"pyramid":1617959634,"plain":1207702296},{"code":"256P","size":29336,"scale":118.45058759433391,"pyramid":1162755888,"plain":860836392},{"code":"128P","size":14668,"scale":236.90117518866782,"pyramid":295935822,"plain":215268376},{"code":"064P","size":7334,"scale":473.80235037733564,"pyramid":75445140,"plain":53847036},{"code":"032P","size":3667,"scale":947.6047007546713,"pyramid":20321970,"plain":13462369},{"code":"016P","size":1834,"scale":1895.2094015093426,"pyramid":5573904,"plain":3368036},{"code":"008P","size":917,"scale":3790.418803018685,"pyramid":1378422,"plain":842617},{"code":"004P","size":459,"scale":7580.83760603737,"pyramid":329052,"plain":211705}]}</script>
 <script>// The wide build moves the existing controls before their listeners are wired.
 window.liteWide = {
   coordinate(lon,lat) { this.lastCoordinate={lon,lat}; },
@@ -2750,6 +2752,7 @@ window.liteWide = {
     const resize=new ResizeObserver(position);
     for (const node of [header,layer,corner,...panels]) resize.observe(node);
     const outside=e=>{
+      if (e.pointerType==='touch' && measure.on && (e.target===canvas || e.target===stage)) return;
       if (!more.contains(e.target) && !$('measure-home').contains(e.target)) tools(false);
     };
     document.addEventListener('pointerdown',outside,true);
@@ -2971,7 +2974,12 @@ async function loadPages() {
   const width = widths.at(-1);
   embeddedAtlas = localAtlas = widths.map(width => ({width, remote:true}));
   state.health = {widths, levels:widths.map((_, z) => z), size:[width, width/2], plates, wac};
-  if (!readHash()) readSavedView();
+  // Resolve the initial projection before installing sources to avoid fetching the flat map first.
+  if (!readHash() && !readSavedView()) {
+    state.pendingCenter = 0;
+    state.pendingDisc = {x:0, y:0, k:1};
+    state.pendingPlateId = 'near';
+  }
   clampCenter();
   installSources(state.health);
 
@@ -6563,7 +6571,7 @@ async function toggleFamily() {
   }
 }
 
-function selectFeature(feature) {
+function selectFeature(feature, showDetails = true) {
   state.selectedMark = null;
   state.selected = feature;
   if (state.family && state.family.id !== feature?.family_id) clearFamily();
@@ -6660,7 +6668,7 @@ function selectFeature(feature) {
       }
     }
   }
-  wideUI?.selection(feature);
+  wideUI?.selection(showDetails ? feature : null);
   // The clicked feature's name is highlighted in the same boxes the last pass
   // reserved: a selection must not re-run avoidance and move every neighbour.
   selectionOnlyLayout = true;
@@ -6974,7 +6982,7 @@ function refreshLayerLanguage() {
       ? ` · ${layer.count} 个` : ''}`;
     paintClassChip(chip, layer.id);
   }
-  if (state.selected) selectFeature(state.selected);
+  if (state.selected && !$('map-window-info').hidden) selectFeature(state.selected);
   else render();
 }
 
@@ -7723,7 +7731,8 @@ function setMapDisclosure(button, open) {
   // including when measurement, fullscreen or a narrow drawer closes the bar.
   if (panel.id === 'annot-detail' && panel.hidden === open) {
     if (open) {
-      previousPanes ??= annotationModes.filter(id => id !== 'map-geometry-open');
+      previousPanes ??= matchMedia('(pointer:coarse) and (max-width:760px) and (orientation:portrait)').matches
+        ? ['map-classes-open'] : annotationModes.filter(id => id !== 'map-geometry-open');
       for (const id of previousPanes) setMapDisclosure($(id), true);
     } else {
       previousPanes = annotationModes.filter(id => $(id).getAttribute('aria-expanded') === 'true');
@@ -8071,7 +8080,7 @@ function wire() {
     $('map-fullscreen').addEventListener('click', () => setMapFullscreen(true));
   }
   if ($('map-measure')) {
-    $('map-measure').addEventListener('click', () => setMapMeasure(!measure.on));
+    $('map-measure').addEventListener('click', event => pagesMeasureClick(event));
   }
   const search = $('search-form');
   search.addEventListener('submit', runSearch);
@@ -8457,7 +8466,35 @@ async function boot() {
 
 boot();
 </script>
-<script>// Touch is handled before Lite's mouse/pen handlers, only on the map canvas.
+<script>// Mouse/pen keep Lite's toggle and Shift-drag. A touch click cycles through
+// line, radius and off, with the same button staying in place on narrow screens.
+const measureButton = $('map-measure');
+const rulerTitle = measureButton.title;
+const rulerIcon = measureButton.querySelector('svg').innerHTML;
+if (matchMedia('(pointer:coarse)').matches) measureButton.title = '点按启用直线测量';
+const compassIcon = '<circle cx="12" cy="6" r="2.5"/><path d="M12 2v1.5M10.8 8.3 5 21M13.2 8.3 19 21M4 12q8 8 16 0"/>';
+
+function pagesMeasureClick(event) {
+  const touch = event.pointerType === 'touch' ||
+    (!event.pointerType && matchMedia('(pointer:coarse)').matches);
+  const tool = !measure.on ? 'line' :
+    touch && measureButton.dataset.tool !== 'circle' ? 'circle' : 'off';
+  measure.shape = null;
+  measure.drag = null;
+  measureButton.dataset.tool = tool;
+  measureButton.querySelector('svg').innerHTML = tool === 'circle' ? compassIcon : rulerIcon;
+  const label = touch && tool !== 'off' ? (tool === 'circle' ? '画圆测量' : '直线测量') : '测量';
+  measureButton.setAttribute('aria-label',label);
+  measureButton.title = !touch ? rulerTitle : {
+    off:'点按启用直线测量',
+    line:'单指拖动测距，再点切换画圆',
+    circle:'从圆心拖动测量半径，再点关闭测量'
+  }[tool];
+  setMapMeasure(tool !== 'off');
+  if (touch && measure.on) event.stopPropagation();
+}
+
+// Touch is handled before Lite's mouse/pen handlers, only on the map canvas.
 (() => {
   const fingers = new Map();
   const holdMs = 480, slop = 10;
@@ -8491,15 +8528,27 @@ boot();
     scheduleViewSave();
   }
 
+  function pickFeature(longPress) {
+    const manual = manualAt(start.x,start.y);
+    if (manual) {
+      if (longPress) selectManualMark(manual.mark);
+      return;
+    }
+    const feature = featureAt(start.x,start.y);
+    if (!feature) {
+      if (!longPress && (state.selected || state.selectedMark)) selectFeature(null);
+      return;
+    }
+    // Two taps on the same feature also cover a double-tap, without delaying the highlight.
+    const open = longPress || state.selected?.id === feature.id;
+    if (open) setMapDisclosure($('map-window-info-fold'),true);
+    selectFeature(feature,open);
+  }
+
   function hold() {
     if (mode !== 'pending' || state.fullscreen || measure.on) return;
     mode = 'held';
-    const manual = manualAt(start.x,start.y);
-    if (manual) selectManualMark(manual.mark);
-    else {
-      const feature = featureAt(start.x,start.y);
-      if (feature) selectFeature(feature);
-    }
+    pickFeature(true);
   }
 
   function cancelMeasurement() {
@@ -8524,13 +8573,15 @@ boot();
     hideTooltip();
     dismissSearch();
     if (document.activeElement === $('search-input')) $('search-input').blur();
-    if ($('measure-home').classList.contains('open')) $('wide-more').click();
+    if (!measure.on && $('measure-home').classList.contains('open')) $('wide-more').click();
     start = point;
     mode = 'pending';
     if (measure.on && !state.fullscreen) {
       // A second finger may arrive after the first has moved a measurement.
       previousShape = structuredClone(measure.shape);
-      if (measureDown(event,point)) mode = 'measure';
+      // Reuse Lite's spherical measurement and handle editing for both tools.
+      const circle = $('map-measure').dataset.tool === 'circle';
+      if (measureDown({shiftKey:circle},point)) mode = 'measure';
     } else if (!state.fullscreen) {
       timer = setTimeout(hold,holdMs);
     }
@@ -8582,8 +8633,7 @@ boot();
     } else if (mode === 'pending' && distance(start,stagePoint(event)) < slop) {
       const geo = screenToLonLat(start.x,start.y);
       if (geo) updatePositionReadout(geo.lon,geo.lat,start);
-      if ((state.selected || state.selectedMark) && !manualAt(start.x,start.y) &&
-          !featureAt(start.x,start.y)) selectFeature(null);
+      if (!state.fullscreen && !measure.on) pickFeature(false);
     }
     if (mode === 'pan' || mode === 'pinch') {
       endInteraction();
