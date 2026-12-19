@@ -4474,6 +4474,7 @@ function showBrightness(value) {
   const text = Math.round(value * 100) + '%';
   state.brightness = value;
   slider.value = String(value);
+  paintRange(slider);
   slider.setAttribute('aria-valuetext', text);
   $('base-brightness-value').textContent = text;
 }
