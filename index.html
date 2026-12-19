@@ -54,7 +54,7 @@ LunarMap 的正面 64P 修正版（自 v0.4.2 起）和月背 64P 修正版（�
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>月面地图 · LunarMap Lite 0.4.3 · Pages</title>
+<title>月面地图 · LunarMap Lite 0.4.4 · Pages</title>
 <link rel="icon" type="image/webp" href="./lite.webp">
 <style>:root {
   --text: var(--ink);
@@ -1003,6 +1003,21 @@ button.map-detail-toggle::before { order: 1; }
 #map-display > .field:has(output) { grid-template-columns: 4.5em minmax(0, 1fr) 3.5em; }
 #map-display output { text-align: right; font-size: var(--ui-small); color: var(--ink); }
 #map-display input[type="range"] { height: 18px; cursor: ew-resize; }
+#base-brightness-reset { display: none; }
+@media (pointer: coarse), (any-pointer: coarse) {
+  #map-display > .field.brightness-field {
+    grid-template-columns: 4em minmax(0, 1fr) 3.2em 44px;
+    column-gap: 4px;
+  }
+  #map-display #base-brightness { height: 36px; }
+  #base-brightness-reset {
+    display: block;
+    min-height: 36px;
+    padding: 0;
+    white-space: nowrap;
+    touch-action: manipulation;
+  }
+}
 
 
 #map-display { container-type: inline-size; }
@@ -1134,7 +1149,13 @@ body.map-fullscreen .map-shell {
 }
 .map-fullscreen .map-stage { outline: none; border-radius: 0; }
 .map-stage.dragging { cursor: grabbing; }
-#map-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#map-canvas {
+  position: absolute; inset: 0; width: 100%; height: 100%; display: block;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
 
 .map-loading {
   position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
@@ -1870,6 +1891,73 @@ body.map-fullscreen #map-corner {display:none}
   .wide-sources .projection-field select {width:100%;font-size:12px;padding-inline:1px}
   .map-annotation-panes {max-height:calc(100dvh - 252px)}
 }
+
+/* Keep the view tools on their own row below the map selectors. */
+@media (pointer:coarse) and (orientation:portrait) and (max-width:760px) {
+  html[data-ui] #map-header .wide-sources {width:100%}
+  #map-header #fit span {display:none}
+  #map-header #fit svg {display:block}
+  #map-header #wide-more {display:none}
+  #map-header #measure-home {display:block}
+  html[data-ui] #map-header .map-navigation {--bar-control:40px}
+  html[data-ui] #map-header .header-actions {
+    display:grid;
+    grid-template-columns:repeat(3,minmax(0,1fr)) auto repeat(4,minmax(0,1fr));
+    width:100%;
+    gap:clamp(1px,5vw - 15px,5px);
+  }
+  #map-header .header-view-actions {display:contents}
+  html[data-ui] #map-header .header-actions button:not(#zoom-factor) {
+    width:100%;
+    min-width:0;
+    margin:0;
+    padding:0;
+  }
+  #map-header #zoom-label {min-width:6ch;font-size:clamp(11px,3.4vw,14px)}
+  #map-header #zoom-label:has(.zoom-level:not(:empty)) {min-width:12ch}
+  #map-header #zoom-label .zoom-level {display:inline}
+  html[data-ui] #map-header #zoom-factor {padding:0;font:inherit}
+}
+
+/* Keep the native select as the hit target. The transparent copy measures
+   the current label so the chevron follows both short and long choices. */
+@media (pointer:coarse) and (orientation:portrait) and (max-width:760px) and (forced-colors:none) {
+  #map-header .wide-sources .projection-field[data-choice] {
+    position:relative;
+    --choice-tail:18px;
+  }
+  #map-header .wide-sources .projection-field[data-choice] select,
+  #map-header .wide-sources .projection-field[data-choice]::after {
+    font-size:var(--command-text,12px);
+    font-weight:500;
+    font-variant-numeric:tabular-nums;
+  }
+  #map-header .wide-sources .projection-field[data-choice] select {
+    -webkit-appearance:none;
+    appearance:none;
+    text-align:center;
+    text-align-last:center;
+    padding-inline:4px calc(4px + var(--choice-tail));
+    text-overflow:ellipsis;
+  }
+  #map-header .wide-sources .projection-field[data-choice]::after {
+    content:attr(data-choice) / "";
+    pointer-events:none;
+    position:absolute;
+    left:50%;
+    top:50%;
+    transform:translate(-50%,-50%);
+    width:max-content;
+    max-width:calc(100% - 10px);
+    box-sizing:border-box;
+    padding-right:var(--choice-tail);
+    white-space:nowrap;
+    overflow:hidden;
+    color:transparent;
+    background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23c2cfde' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") right center no-repeat;
+  }
+}
+
 @container (min-width:360px) and (max-width:499px) {
   #map-header #labels-toggle {padding-inline:4px}
   #map-header #wide-more {width:24px}
@@ -2025,13 +2113,6 @@ html.large-ui {
 #folder-result[data-error=true] {color:#ffb69b}
 #folder-open {margin:3px 0 8px;min-height:32px}
 
-/* Keep native scrolling and selection in panels, and page zoom outside the canvas. */
-#map-canvas {
-  touch-action:none;
-  -webkit-touch-callout:none;
-  -webkit-user-select:none;
-  user-select:none;
-}
 @media (pointer:coarse) {
   html[data-ui] .map-tools {
     --bar-control:40px;
@@ -2062,9 +2143,6 @@ html.large-ui {
   html[data-ui] #map-header .brand {padding:5px}
   html[data-ui] #map-header .brand img {width:26px;height:26px}
   html[data-ui] #map-header .projection-field select {font-size:14px}
-  html[data-ui] #map-header .map-navigation {--bar-control:36px}
-  html[data-ui] #map-header .header-actions {gap:3px}
-  #map-header #zoom-label .zoom-level {display:none}
   #map-window-layer > #map-window-info {
     left:6px !important;
     top:auto !important;
@@ -2087,7 +2165,12 @@ html.large-ui {
   html[data-ui] .map-tools #map-header #labels-toggle {font-size:0;width:36px;padding:0}
   html[data-ui] #map-header #labels-toggle svg {display:block;margin:auto}
 }
-@media (pointer:coarse) and (max-width:365px) {
+@media (pointer:coarse) and (orientation:landscape) and (max-width:760px) {
+  html[data-ui] #map-header .map-navigation {--bar-control:36px}
+  html[data-ui] #map-header .header-actions {gap:3px}
+  #map-header #zoom-label .zoom-level {display:none}
+}
+@media (pointer:coarse) and (orientation:landscape) and (max-width:365px) {
   html[data-ui] #map-header .map-navigation {--bar-control:32px}
 }
 @media (pointer:coarse) and (max-width:365px),
@@ -2160,12 +2243,12 @@ html.large-ui {
 <main class="map-shell" id="map-shell">
   <aside class="map-sidebar map-sidebar-left" id="map-left" aria-label="左栏">
     <a class="brand moon-bar" href="https://github.com/10deg/LunarMap_sta" target="_blank" rel="noopener noreferrer"
-       aria-label="LunarMap Lite · 在新标签页打开 GitHub 项目" title="在新标签页打开 GitHub 项目 · LunarMap Lite 0.4.3">
+       aria-label="LunarMap Lite · 在新标签页打开 GitHub 项目" title="在新标签页打开 GitHub 项目 · LunarMap Lite 0.4.4">
       <img class="moon-mark" alt="">
       <script>document.currentScript.previousElementSibling.src = document.querySelector('link[rel=icon]').href</script>
       <h1>LunarMap Lite</h1>
     </a>
-    <span class="map-version" id="map-version">0.4.3</span>
+    <span class="map-version" id="map-version">0.4.4</span>
     <button class="map-icon-button ghost" type="button" id="map-layout-reset" title="恢复默认工作区布局" aria-label="恢复默认工作区布局">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM8 5v14m8-14v14"/></svg>
     </button>
@@ -2197,21 +2280,23 @@ html.large-ui {
           <input id="lroc-file" type="file" multiple hidden>
         </div>
         <output id="lroc-status" role="status" hidden></output>
-        <label class="field projection-field" title="等距圆柱和墨卡托切换至全月图，正射切换至对应半球上次使用的 LROC 影像。墨卡托显示南北纬 85° 之间。">
+        <label class="field projection-field" title="等距圆柱和墨卡托切换至全月图，月球正面和月球背面使用对应半球上次选择的 LROC 正射影像。墨卡托显示南北纬 85° 之间。">
           <span>投影</span>
           <select id="projection">
             <option value="equirect">等距圆柱</option>
             <option value="mercator">墨卡托</option>
-            <option value="ortho" disabled>正射 · 月球正面</option>
-            <option value="orthoFar" disabled>正射 · 月球背面</option>
+            <option value="ortho" disabled>月球正面</option>
+            <option value="orthoFar" disabled>月球背面</option>
           </select>
         </label>
-        <label class="field" title="只调整底图亮度，不影响地貌标注">
-          <span>底图亮度</span>
+        <div class="field brightness-field" title="只调整底图亮度，不影响地貌标注">
+          <span><label for="base-brightness">底图亮度</label></span>
           <input id="base-brightness" type="range" min="0.4" max="3" step="0.05" value="1"
                  title="双击复位到 100%">
           <output id="base-brightness-value" for="base-brightness">100%</output>
-        </label>
+          <button id="base-brightness-reset" class="ghost mini" type="button"
+                  aria-label="复位底图亮度" title="复位底图亮度">复位</button>
+        </div>
         <dl class="facts static-facts">
           <dt>尺寸</dt><dd id="image-size" title="SLDEM2015 + LOLA，固定西向 12° 地形晕渲">—</dd>
           <dt id="sample-title">赤道采样</dt><dd id="image-sampling">—</dd>
@@ -2788,6 +2873,7 @@ window.liteWide = {
     const resize=new ResizeObserver(position);
     for (const node of [header,layer,corner,...panels]) resize.observe(node);
     const outside=e=>{
+      // Keep the tool accessible for the next tap in the touch measurement cycle.
       if (e.pointerType==='touch' && measure.on && (e.target===canvas || e.target===stage)) return;
       if (!more.contains(e.target) && !$('measure-home').contains(e.target)) tools(false);
     };
@@ -3039,6 +3125,231 @@ async function loadPages() {
   }
 }
 </script>
+<script>'use strict';
+
+// Shared by Static, Lite and Pages. Load before map.js, bind after the toolbar mounts.
+function wireMeasureButton() {
+  // Mouse/pen keep Lite's toggle and Shift-drag. A touch click cycles through
+  // line, radius and off, with the same button staying in place on narrow screens.
+  const measureButton = $('map-measure');
+  const rulerTitle = measureButton.title;
+  const rulerIcon = measureButton.querySelector('svg').innerHTML;
+  if (matchMedia('(pointer:coarse)').matches) measureButton.title = '点按启用直线测量';
+  const compassIcon = '<circle cx="12" cy="6" r="2.5"/><path d="M12 2v1.5M10.8 8.3 5 21M13.2 8.3 19 21M4 12q8 8 16 0"/>';
+
+  // WebKit can report click.pointerType === 'mouse' after a touch pointerup.
+  // Remember the original contact but advance the tool only on a completed click.
+  let measurePointer = '';
+  measureButton.addEventListener('pointerdown', event => {
+    measurePointer = event.pointerType;
+  });
+  measureButton.addEventListener('pointercancel', () => { measurePointer = ''; });
+  measureButton.addEventListener('keydown', () => { measurePointer = ''; });
+
+  measureButton.addEventListener('click', event => {
+    const pointer = measurePointer || event.pointerType;
+    measurePointer = '';
+    const touch = pointer === 'touch' ||
+      (!pointer && matchMedia('(pointer:coarse)').matches);
+    const tool = !measure.on ? 'line' :
+      touch && measureButton.dataset.tool !== 'circle' ? 'circle' : 'off';
+    measure.shape = null;
+    measure.drag = null;
+    measureButton.dataset.tool = tool;
+    measureButton.querySelector('svg').innerHTML = tool === 'circle' ? compassIcon : rulerIcon;
+    const label = touch && tool !== 'off' ? (tool === 'circle' ? '画圆测量' : '直线测量') : '测量';
+    measureButton.setAttribute('aria-label',label);
+    measureButton.title = !touch ? rulerTitle : {
+      off:'点按启用直线测量',
+      line:'单指拖动测距，再点切换画圆',
+      circle:'从圆心拖动测量半径，再点关闭测量'
+    }[tool];
+    setMapMeasure(tool !== 'off');
+    if (touch && measure.on) event.stopPropagation();
+  });
+}
+
+// Capture only touches that start on the map. Mouse and pen keep their original handlers.
+function wireMapTouch() {
+  const fingers = new Map();
+  const holdMs = 480, slop = 10;
+  const distance = (a,b) => Math.hypot(a.x-b.x, a.y-b.y);
+  let start, mode, timer, previousShape, lastTouch = -Infinity;
+
+  function pair() {
+    const [a,b] = fingers.values();
+    return {x:(a.x+b.x)/2, y:(a.y+b.y)/2, span:Math.max(12,distance(a,b))};
+  }
+
+  function pan(from, to, anchor) {
+    const dx = to.x-from.x, dy = to.y-from.y;
+    if (anchor) recenterAfterZoom(anchor,to);
+    else if (onDisc()) {
+      state.disc.x -= dx/discRadius();
+      state.disc.y -= dy/discRadius();
+    } else {
+      state.centerLon -= dx/ppd();
+      state.centerLat = latitude(ordinate(state.centerLat)+dy/ppd());
+    }
+    // In portrait the whole map can be shorter than the viewport. The
+    // mouse clamp would snap latitude back to zero on each pinch frame.
+    if (onDisc()) clampCenter();
+    else {
+      state.centerLon = wrapLon(state.centerLon);
+      state.centerLat = clamp(state.centerLat,-latLimit(),latLimit());
+    }
+    renderSoon(true);
+    scheduleFeatures();
+    scheduleViewSave();
+  }
+
+  function pickFeature(longPress) {
+    const manual = manualAt(start.x,start.y);
+    if (manual) {
+      if (longPress) selectManualMark(manual.mark);
+      return;
+    }
+    const feature = featureAt(start.x,start.y);
+    if (!feature) {
+      if (!longPress && (state.selected || state.selectedMark)) selectFeature(null);
+      return;
+    }
+    // Two taps on the same feature also cover a double-tap, without delaying the highlight.
+    const open = longPress || state.selected?.id === feature.id;
+    if (open) setMapDisclosure($('map-window-info-fold'),true);
+    selectFeature(feature,open);
+  }
+
+  function hold() {
+    if (mode !== 'pending' || state.fullscreen || measure.on) return;
+    mode = 'held';
+    pickFeature(true);
+  }
+
+  function cancelMeasurement() {
+    if (mode !== 'measure') return;
+    measure.drag = null;
+    measure.shape = measure.on ? previousShape : null;
+    previousShape = null;
+    renderSoon();
+  }
+
+  function down(event) {
+    const point = stagePoint(event);
+    fingers.set(event.pointerId,point);
+    stage.setPointerCapture(event.pointerId);
+    if (fingers.size > 1) {
+      clearTimeout(timer);
+      cancelMeasurement();
+      mode = 'pinch';
+      beginInteraction();
+      return;
+    }
+    if ($('scale-close')) $('scale-close').hidden = true;
+    hideTooltip();
+    dismissSearch();
+    if (document.activeElement === $('search-input')) $('search-input').blur();
+    start = point;
+    mode = 'pending';
+    if (measure.on && !state.fullscreen) {
+      // A second finger may arrive after the first has moved a measurement.
+      previousShape = structuredClone(measure.shape);
+      // Reuse the map's spherical measurement and handle editing for both tools.
+      const circle = $('map-measure').dataset.tool === 'circle';
+      if (measureDown({shiftKey:circle},point)) mode = 'measure';
+    } else if (!state.fullscreen) {
+      timer = setTimeout(hold,holdMs);
+    }
+  }
+
+  function move(event) {
+    const point = stagePoint(event);
+    const before = fingers.size === 2 ? pair() : fingers.get(event.pointerId);
+    fingers.set(event.pointerId,point);
+    if (fingers.size > 2) return;
+    if (fingers.size === 2) {
+      const after = pair();
+      // Zoom around the old midpoint, then move that ground point with both fingers.
+      const anchor = screenToLonLat(before.x,before.y);
+      zoomBy(after.span/before.span,before,true);
+      pan(before,after,anchor);
+      return;
+    }
+    const geo = screenToLonLat(point.x,point.y);
+    if (geo) updatePositionReadout(geo.lon,geo.lat,point);
+    if (mode === 'measure') {
+      measureMove(point);
+      renderSoon();
+      return;
+    }
+    if (mode !== 'pan') {
+      if (distance(start,point) < slop) return;
+      clearTimeout(timer);
+      mode = 'pan';
+      beginInteraction();
+      pan(start,point);
+    } else pan(before,point);
+  }
+
+  function finish(event) {
+    clearTimeout(timer);
+    fingers.delete(event.pointerId);
+    if (fingers.size) {
+      // One finger left after a pinch can continue dragging, never tap or hold.
+      if (fingers.size === 1) mode = 'pan';
+      return;
+    }
+    if (event.type !== 'pointerup') cancelMeasurement();
+    else if (mode === 'measure') {
+      measureMove(stagePoint(event));
+      measureUp();
+      previousShape = null;
+      flushRender();
+    } else if (mode === 'pending' && distance(start,stagePoint(event)) < slop) {
+      const geo = screenToLonLat(start.x,start.y);
+      if (geo) updatePositionReadout(geo.lon,geo.lat,start);
+      if (!state.fullscreen && !measure.on) pickFeature(false);
+    }
+    if (mode === 'pan' || mode === 'pinch') {
+      endInteraction();
+      flushRender();
+      scheduleFeatures();
+    }
+    mode = null;
+  }
+
+  function handle(event) {
+    if (event.pointerType !== 'touch') {
+      if (event.type === 'pointerdown') lastTouch = -Infinity;
+      return;
+    }
+    if (event.type === 'pointerdown') {
+      if (event.target !== canvas && event.target !== stage) return;
+    } else if (!fingers.has(event.pointerId)) return;
+    if (event.type === 'lostpointercapture' && event.target !== stage) return;
+    lastTouch = performance.now();
+    event.stopImmediatePropagation();
+    if (event.cancelable) event.preventDefault();
+    if (event.type === 'pointerdown') down(event);
+    else if (event.type === 'pointermove') move(event);
+    else finish(event);
+  }
+  for (const type of ['pointerdown','pointermove','pointerup','pointercancel','lostpointercapture'])
+    stage.addEventListener(type,handle,{capture:true,passive:false});
+  // Ignore the compatibility double-click, except for the fullscreen exit.
+  stage.addEventListener('dblclick',event => {
+    if (!state.fullscreen && performance.now()-lastTouch < 600) event.stopImmediatePropagation();
+  },true);
+  stage.addEventListener('contextmenu',event => {
+    if (event.pointerType === 'touch' || fingers.size) event.preventDefault();
+  });
+  window.addEventListener('blur',() => {
+    if (!fingers.size) return;
+    fingers.clear();
+    finish({type:'cancel'});
+  });
+}
+</script>
 <script>/* The external equirectangular pyramid is shared by the two cylindrical views.
  * The optional local LROC TIFF has a fixed orthographic footprint.
  * Map layers use the active view's forward and inverse transformations.
@@ -3243,6 +3554,7 @@ const state = {
   featureSeq: 0,
   featureTimer: null,
   selected: null,
+  searchTarget: null,
   family: null,
   textDrag: null,
   labelShift: {},
@@ -4145,7 +4457,33 @@ function configureAtlas(info) {
 }
 let scanIssues=[];
 
+// Only the current page remembers adjustments. Both flat projections share one map.
+const brightnessByBase = new Map();
+function brightnessKey() {
+  if (!onDisc()) return 'sldem';
+  const {center, id, name} = state.plate;
+  return [center, id, name].join('/');
+}
+
+function defaultBrightness() {
+  return state.projection === 'ortho' ? 1.2 : 1;
+}
+
+function showBrightness(value) {
+  const slider = $('base-brightness');
+  const text = Math.round(value * 100) + '%';
+  state.brightness = value;
+  slider.value = String(value);
+  slider.setAttribute('aria-valuetext', text);
+  $('base-brightness-value').textContent = text;
+}
+
 function describeBase() {
+  const fallback = defaultBrightness();
+  showBrightness(brightnessByBase.get(brightnessKey()) ?? fallback);
+  const percent = Math.round(fallback * 100) + '%';
+  $('base-brightness').title = '双击复位到 ' + percent;
+  $('base-brightness-reset').title = '复位到 ' + percent;
   const status=$('lroc-status');
   const disc=onDisc(), plate=state.plate;
   const empty=!disc && !atlasAvailable;
@@ -4162,6 +4500,9 @@ function describeBase() {
   const projection=$('projection');
   projection.value=state.projection;
   projection.disabled=empty;
+  for (const select of [$('basemap'), projection]) {
+    select.parentElement.dataset.choice = select.selectedOptions[0]?.label || '';
+  }
   for (const option of projection.options) {
     option.disabled=isDiscMode(option.value) ? !preferredPlateId(discCenter(option.value)) : !atlasAvailable;
   }
@@ -4914,7 +5255,13 @@ function displayFeatures() {
   return state.family.members.concat(state.features.filter(f => !isRelated(f)));
 }
 
+function isSearchTarget(feature) {
+  return feature === state.searchTarget ||
+    (feature.id != null && feature.id === state.searchTarget?.id);
+}
+
 function emphasisRank(feature) {
+  if (isSearchTarget(feature)) return 3;
   if (isRelated(feature)) return 2;
   return state.emphasis.has(feature.class) ? 1 : 0;
 }
@@ -5134,30 +5481,37 @@ function paintFeatureLayer(reuse) {
   blitLabels(0,0);
 }
 
+function visibleFeatureItem(feature, related = isRelated(feature)) {
+  // Even a tier-zero search result reserves its box before other captions.
+  const tier = isSearchTarget(feature) ? 1 : labelTier(feature);
+  const pixels = featurePixels(feature);
+  if (!pixels.screen.visible) return null;
+  const centreVisible = pixels.screen.visible !== false && insideScreen(pixels.screen, 0);
+  const anchor = centreVisible ? null : visibleOutlineAnchor(feature, 30);
+  if (!centreVisible && !anchor) return null;
+  return {
+    feature, ...pixels, tier, anchor,
+    partial: !centreVisible && !!anchor,
+    rank: emphasisRank(feature), related,
+  };
+}
+
 function drawFeatures() {
   state.labelHits = [];
   const reuse = selectionOnlyLayout && Array.isArray(labelPlacements);
   selectionOnlyLayout = false;
   const classes = new Set(activeFeatureClasses());
-  if ((!state.labels || !classes.size) && !state.family?.members) return;
+  const ordinaryVisible = state.labels && classes.size;
+  if (!ordinaryVisible && !state.family?.members && !state.searchTarget) return;
   const visible = [];
-  for (const feature of displayFeatures()) {
-    const rank = emphasisRank(feature);
-    const related = rank === 2;
+  const candidates = ordinaryVisible || state.family?.members ? displayFeatures() : [];
+  for (const feature of candidates) {
+    const related = isRelated(feature);
     if (!related && (!classes.has(feature.class)
         || (!state.satellites && satelliteLetter(feature))
         || Number(state.density[feature.class] ?? 1) <= 0)) continue;
-    const tier = labelTier(feature);
-    const pixels = featurePixels(feature);
-    if (!pixels.screen.visible) continue;
-    const centreVisible = pixels.screen.visible !== false && insideScreen(pixels.screen, 0);
-    const anchor = centreVisible ? null : visibleOutlineAnchor(feature, 30);
-    if (!centreVisible && !anchor) continue;
-    visible.push({
-      feature, ...pixels, tier, anchor,
-      partial: !centreVisible && !!anchor,
-      rank, related,
-    });
+    const item = visibleFeatureItem(feature, related);
+    if (item) visible.push(item);
   }
   const keep = densityGateSet(visible.map(item => item.feature));
   // Broad formations can share the view, such as two rings of the same basin.
@@ -5165,6 +5519,12 @@ function drawFeatures() {
   const majorDiameter = Math.min(state.width, state.height) / 3;
   const items = visible.filter(item => item.related || densityPasses(item.feature, keep,
     Boolean(item.feature.outline) && item.diameterPx >= majorDiameter));
+  // A search result can be absent from the viewport response at low zoom.
+  // Prefer its geometry when available, without changing the ordinary density quota.
+  if (state.searchTarget && !items.some(item => isSearchTarget(item.feature))) {
+    const target = visibleFeatureItem(state.features.find(isSearchTarget) || state.searchTarget);
+    if (target) items.push(target);
+  }
   // Emphasized classes are painted last so their markers sit above every
   // ordinary class; within each group the old tier/size order is unchanged.
   const markerItems = [...items].sort((left, right) =>
@@ -5188,7 +5548,6 @@ function drawFeatures() {
     return;
   }
   state.textTracks = {};
-  labelPlacements = [];
   const painted = [];
   const occupied = [];
   // Higher tiers reserve their captions first.  Within a tier, larger features
@@ -5208,7 +5567,6 @@ function drawFeatures() {
     const placement = layoutFeatureLabel(item, occupied, chosen);
     if (!placement) continue;
     painted.push(placement);
-    labelPlacements.push(placement);
     const box = placement.box;
     state.labelHits.push({
       feature: item.feature,
@@ -5223,7 +5581,6 @@ function drawFeatures() {
     const placement = layoutFeatureLabel(item, [], true);
     if (!placement) continue;
     painted.push(placement);
-    labelPlacements.push(placement);
     const box = placement.box;
     state.labelHits.push({
       feature: item.feature,
@@ -5233,6 +5590,7 @@ function drawFeatures() {
   // Paint the ordinary captions first and the emphasized class last, so an
   // emphasized name is literally on top as well as first in the layout.
   painted.sort((left, right) => emphasisRank(left.feature) - emphasisRank(right.feature));
+  labelPlacements = painted;
   for (const placement of painted) paintFeatureLabel(placement);
 }
 
@@ -6084,6 +6442,16 @@ function placeFeatureLabel(item, occupied, force = false) {
 }
 
 function featureAt(sx, sy) {
+  // The temporary caption remains clickable when its ordinary layer is off.
+  if (state.searchTarget) {
+    const hit = state.labelHits.find(h => isSearchTarget(h.feature));
+    if (hit) {
+      if (sx >= hit.left - 2 && sx <= hit.right + 2 &&
+          sy >= hit.top - 2 && sy <= hit.bottom + 2) return hit.feature;
+      const {screen} = featurePixels(hit.feature);
+      if (screen.visible !== false && Math.hypot(screen.x - sx, screen.y - sy) <= 8) return hit.feature;
+    }
+  }
   if (!state.labels && !state.family?.members) return null;
   if (!screenToLonLat(sx,sy)) return null;
   const classes = new Set(activeFeatureClasses());
@@ -6607,8 +6975,22 @@ async function toggleFamily() {
   }
 }
 
+// Search is the only selection that changes which captions participate in layout.
+function selectSearchResult(feature) {
+  state.searchTarget = feature;
+  labelPlacements = null;
+  selectFeature(feature);
+}
+
+function clearSearchTarget() {
+  if (!state.searchTarget) return;
+  state.searchTarget = null;
+  labelPlacements = null;
+}
+
 function selectFeature(feature, showDetails = true) {
   state.selectedMark = null;
+  if (!feature || !isSearchTarget(feature)) clearSearchTarget();
   state.selected = feature;
   if (state.family && state.family.id !== feature?.family_id) clearFamily();
   else syncFamilyButton();
@@ -6720,8 +7102,7 @@ function focusFeature(feature) {
     state.disc={...discPoint(feature.lon,feature.lat),k:Math.max(4,state.disc.k)};
     updatePositionReadout(feature.lon,feature.lat);
     clampCenter();
-    labelPlacements=null;
-    selectFeature(feature);
+    selectSearchResult(feature);
     scheduleFeatures();
     scheduleViewSave();
     return;
@@ -6737,7 +7118,7 @@ function focusFeature(feature) {
   state.centerLat = feature.lat;
   updatePositionReadout(feature.lon,feature.lat);
   clampCenter();
-  selectFeature(feature);
+  selectSearchResult(feature);
   render();
   scheduleFeatures();
   scheduleViewSave();
@@ -6749,6 +7130,10 @@ function updateFeatureCount() {
     if (state.family?.members) {
       const count = state.labelHits.filter(hit => isRelated(hit.feature)).length;
       el.textContent = `${state.labelHits.length} 个名称 · ${count} 个同组名称`;
+      return;
+    }
+    if (state.searchTarget && state.labelHits.some(hit => isSearchTarget(hit.feature))) {
+      el.textContent = `${state.labelHits.length} 个名称`;
       return;
     }
     el.textContent = state.featureTotal
@@ -7018,7 +7403,7 @@ function refreshLayerLanguage() {
       ? ` · ${layer.count} 个` : ''}`;
     paintClassChip(chip, layer.id);
   }
-  if (state.selected && !$('map-window-info').hidden) selectFeature(state.selected);
+  if (state.selected) selectFeature(state.selected, !$('map-window-info').hidden);
   else render();
 }
 
@@ -7253,6 +7638,7 @@ function clearManualMarks() {
 }
 
 function selectManualMark(mark) {
+  clearSearchTarget();
   state.selected = null;
   clearFamily();
   setMapDisclosure($('map-window-info-fold'), true);
@@ -8115,9 +8501,8 @@ function wire() {
   if ($('map-fullscreen')) {
     $('map-fullscreen').addEventListener('click', () => setMapFullscreen(true));
   }
-  if ($('map-measure')) {
-    $('map-measure').addEventListener('click', event => pagesMeasureClick(event));
-  }
+  wireMapTouch();
+  if ($('map-measure')) wireMeasureButton();
   const search = $('search-form');
   search.addEventListener('submit', runSearch);
   for (const type of ['focusin', 'pointerdown']) {
@@ -8359,23 +8744,20 @@ function wire() {
     state.mountainOutlines = event.target.checked;
     render();
   });
-  function displayValue(id, text) {
-    $(id + '-value').textContent = text;
-    $(id).setAttribute('aria-valuetext', text);
-  }
-  if ($('base-brightness')) {
-    const brightness = $('base-brightness');
-    const applyBrightness = () => {
-      state.brightness = Number(brightness.value) || 1;
-      displayValue('base-brightness', Math.round(state.brightness * 100) + '%');
-      render();
-    };
-    brightness.addEventListener('input', applyBrightness);
-    brightness.addEventListener('dblclick', () => {
-      brightness.value = '1';
-      applyBrightness();
-    });
-  }
+  const brightness = $('base-brightness');
+  brightness.addEventListener('input', () => {
+    const value = Number(brightness.value);
+    brightnessByBase.set(brightnessKey(), value);
+    showBrightness(value);
+    render();
+  });
+  const resetBrightness = () => {
+    brightnessByBase.delete(brightnessKey());
+    showBrightness(defaultBrightness());
+    render();
+  };
+  brightness.addEventListener('dblclick', resetBrightness);
+  $('base-brightness-reset').addEventListener('click', resetBrightness);
   $('clear-selection').addEventListener('click', () => {
     selectFeature(null);
   });
@@ -8502,227 +8884,7 @@ async function boot() {
 
 boot();
 </script>
-<script>// Mouse/pen keep Lite's toggle and Shift-drag. A touch click cycles through
-// line, radius and off, with the same button staying in place on narrow screens.
-const measureButton = $('map-measure');
-const rulerTitle = measureButton.title;
-const rulerIcon = measureButton.querySelector('svg').innerHTML;
-if (matchMedia('(pointer:coarse)').matches) measureButton.title = '点按启用直线测量';
-const compassIcon = '<circle cx="12" cy="6" r="2.5"/><path d="M12 2v1.5M10.8 8.3 5 21M13.2 8.3 19 21M4 12q8 8 16 0"/>';
-
-// WebKit can report click.pointerType === 'mouse' after a touch pointerup.
-// Remember the original contact but advance the tool only on a completed click.
-let measurePointer = '';
-measureButton.addEventListener('pointerdown', event => {
-  measurePointer = event.pointerType;
-});
-measureButton.addEventListener('pointercancel', () => { measurePointer = ''; });
-measureButton.addEventListener('keydown', () => { measurePointer = ''; });
-
-function pagesMeasureClick(event) {
-  const pointer = measurePointer || event.pointerType;
-  measurePointer = '';
-  const touch = pointer === 'touch' ||
-    (!pointer && matchMedia('(pointer:coarse)').matches);
-  const tool = !measure.on ? 'line' :
-    touch && measureButton.dataset.tool !== 'circle' ? 'circle' : 'off';
-  measure.shape = null;
-  measure.drag = null;
-  measureButton.dataset.tool = tool;
-  measureButton.querySelector('svg').innerHTML = tool === 'circle' ? compassIcon : rulerIcon;
-  const label = touch && tool !== 'off' ? (tool === 'circle' ? '画圆测量' : '直线测量') : '测量';
-  measureButton.setAttribute('aria-label',label);
-  measureButton.title = !touch ? rulerTitle : {
-    off:'点按启用直线测量',
-    line:'单指拖动测距，再点切换画圆',
-    circle:'从圆心拖动测量半径，再点关闭测量'
-  }[tool];
-  setMapMeasure(tool !== 'off');
-  if (touch && measure.on) event.stopPropagation();
-}
-
-$('touch-fullscreen-exit').addEventListener('click', () => setMapFullscreen(false));
-
-// Touch is handled before Lite's mouse/pen handlers, only on the map canvas.
-(() => {
-  const fingers = new Map();
-  const holdMs = 480, slop = 10;
-  const distance = (a,b) => Math.hypot(a.x-b.x, a.y-b.y);
-  let start, mode, timer, previousShape, lastTouch = -Infinity;
-
-  function pair() {
-    const [a,b] = fingers.values();
-    return {x:(a.x+b.x)/2, y:(a.y+b.y)/2, span:Math.max(12,distance(a,b))};
-  }
-
-  function pan(from, to, anchor) {
-    const dx = to.x-from.x, dy = to.y-from.y;
-    if (anchor) recenterAfterZoom(anchor,to);
-    else if (onDisc()) {
-      state.disc.x -= dx/discRadius();
-      state.disc.y -= dy/discRadius();
-    } else {
-      state.centerLon -= dx/ppd();
-      state.centerLat = latitude(ordinate(state.centerLat)+dy/ppd());
-    }
-    // In portrait the whole map can be shorter than the viewport. Lite's
-    // mouse clamp would snap latitude back to zero on each pinch frame.
-    if (onDisc()) clampCenter();
-    else {
-      state.centerLon = wrapLon(state.centerLon);
-      state.centerLat = clamp(state.centerLat,-latLimit(),latLimit());
-    }
-    renderSoon(true);
-    scheduleFeatures();
-    scheduleViewSave();
-  }
-
-  function pickFeature(longPress) {
-    const manual = manualAt(start.x,start.y);
-    if (manual) {
-      if (longPress) selectManualMark(manual.mark);
-      return;
-    }
-    const feature = featureAt(start.x,start.y);
-    if (!feature) {
-      if (!longPress && (state.selected || state.selectedMark)) selectFeature(null);
-      return;
-    }
-    // Two taps on the same feature also cover a double-tap, without delaying the highlight.
-    const open = longPress || state.selected?.id === feature.id;
-    if (open) setMapDisclosure($('map-window-info-fold'),true);
-    selectFeature(feature,open);
-  }
-
-  function hold() {
-    if (mode !== 'pending' || state.fullscreen || measure.on) return;
-    mode = 'held';
-    pickFeature(true);
-  }
-
-  function cancelMeasurement() {
-    if (mode !== 'measure') return;
-    measure.drag = null;
-    measure.shape = measure.on ? previousShape : null;
-    previousShape = null;
-    renderSoon();
-  }
-
-  function down(event) {
-    const point = stagePoint(event);
-    fingers.set(event.pointerId,point);
-    stage.setPointerCapture(event.pointerId);
-    if (fingers.size > 1) {
-      clearTimeout(timer);
-      cancelMeasurement();
-      mode = 'pinch';
-      beginInteraction();
-      return;
-    }
-    hideTooltip();
-    dismissSearch();
-    if (document.activeElement === $('search-input')) $('search-input').blur();
-    if (!measure.on && $('measure-home').classList.contains('open')) $('wide-more').click();
-    start = point;
-    mode = 'pending';
-    if (measure.on && !state.fullscreen) {
-      // A second finger may arrive after the first has moved a measurement.
-      previousShape = structuredClone(measure.shape);
-      // Reuse Lite's spherical measurement and handle editing for both tools.
-      const circle = $('map-measure').dataset.tool === 'circle';
-      if (measureDown({shiftKey:circle},point)) mode = 'measure';
-    } else if (!state.fullscreen) {
-      timer = setTimeout(hold,holdMs);
-    }
-  }
-
-  function move(event) {
-    const point = stagePoint(event);
-    const before = fingers.size === 2 ? pair() : fingers.get(event.pointerId);
-    fingers.set(event.pointerId,point);
-    if (fingers.size > 2) return;
-    if (fingers.size === 2) {
-      const after = pair();
-      // Zoom around the old midpoint, then move that ground point with both fingers.
-      const anchor = screenToLonLat(before.x,before.y);
-      zoomBy(after.span/before.span,before,true);
-      pan(before,after,anchor);
-      return;
-    }
-    const geo = screenToLonLat(point.x,point.y);
-    if (geo) updatePositionReadout(geo.lon,geo.lat,point);
-    if (mode === 'measure') {
-      measureMove(point);
-      renderSoon();
-      return;
-    }
-    if (mode !== 'pan') {
-      if (distance(start,point) < slop) return;
-      clearTimeout(timer);
-      mode = 'pan';
-      beginInteraction();
-      pan(start,point);
-    } else pan(before,point);
-  }
-
-  function finish(event) {
-    clearTimeout(timer);
-    fingers.delete(event.pointerId);
-    if (fingers.size) {
-      // One finger left after a pinch can continue dragging, never tap or hold.
-      if (fingers.size === 1) mode = 'pan';
-      return;
-    }
-    if (event.type !== 'pointerup') cancelMeasurement();
-    else if (mode === 'measure') {
-      measureMove(stagePoint(event));
-      measureUp();
-      previousShape = null;
-      flushRender();
-    } else if (mode === 'pending' && distance(start,stagePoint(event)) < slop) {
-      const geo = screenToLonLat(start.x,start.y);
-      if (geo) updatePositionReadout(geo.lon,geo.lat,start);
-      if (!state.fullscreen && !measure.on) pickFeature(false);
-    }
-    if (mode === 'pan' || mode === 'pinch') {
-      endInteraction();
-      flushRender();
-      scheduleFeatures();
-    }
-    mode = null;
-  }
-
-  function handle(event) {
-    if (event.pointerType !== 'touch') {
-      if (event.type === 'pointerdown') lastTouch = -Infinity;
-      return;
-    }
-    if (event.type === 'pointerdown') {
-      if (event.target !== canvas && event.target !== stage) return;
-    } else if (!fingers.has(event.pointerId)) return;
-    if (event.type === 'lostpointercapture' && event.target !== stage) return;
-    lastTouch = performance.now();
-    event.stopImmediatePropagation();
-    if (event.cancelable) event.preventDefault();
-    if (event.type === 'pointerdown') down(event);
-    else if (event.type === 'pointermove') move(event);
-    else finish(event);
-  }
-  for (const type of ['pointerdown','pointermove','pointerup','pointercancel','lostpointercapture'])
-    stage.addEventListener(type,handle,{capture:true,passive:false});
-  // Ignore the compatibility double-click, except for Lite's fullscreen exit.
-  stage.addEventListener('dblclick',event => {
-    if (!state.fullscreen && performance.now()-lastTouch < 600) event.stopImmediatePropagation();
-  },true);
-  stage.addEventListener('contextmenu',event => {
-    if (event.pointerType === 'touch' || fingers.size) event.preventDefault();
-  });
-  window.addEventListener('blur',() => {
-    if (!fingers.size) return;
-    fingers.clear();
-    finish({type:'cancel'});
-  });
-})();
+<script>$('touch-fullscreen-exit').addEventListener('click', () => setMapFullscreen(false));
 
 // The portrait sheet is docked. Keep drag positions from spilling into the tablet layout.
 $('map-window-info-head').addEventListener('pointerdown',event => {
