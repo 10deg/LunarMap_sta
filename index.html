@@ -2121,6 +2121,35 @@ html.large-ui {
 @media (pointer:coarse) and (min-width:776px) {
   html[data-ui] #map-header {margin-right:46px}
 }
+
+/* Outside the map stage so tapping exit cannot also start a map gesture. */
+#touch-fullscreen-exit {display:none}
+@media (pointer:coarse), (any-pointer:coarse) {
+  #fullscreen-notice {display:none}
+  body.map-fullscreen #touch-fullscreen-exit {
+    position:fixed;
+    top:calc(10px + env(safe-area-inset-top, 0px));
+    right:calc(10px + env(safe-area-inset-right, 0px));
+    z-index:100;
+    display:flex;
+    align-items:center;
+    gap:5px;
+    height:44px;
+    padding:0 13px;
+    border:1px solid var(--line-strong);
+    border-radius:var(--window-radius);
+    background:rgba(9,14,21,.92);
+    color:var(--ink);
+    font-size:14px;
+    box-shadow:0 2px 9px #0006;
+    touch-action:manipulation;
+  }
+  #touch-fullscreen-exit svg {
+    width:22px;height:22px;
+    fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;
+  }
+  body.map-fullscreen #touch-fullscreen-exit:active {background:var(--accent-surface)}
+}
 </style></head>
 <body>
 <svg class="map-icon-symbols" width="0" height="0" aria-hidden="true">
@@ -2466,6 +2495,11 @@ html.large-ui {
   </aside>
   <div class="map-window-layer" id="map-window-layer"></div>
 </main>
+<button type="button" id="touch-fullscreen-exit" aria-label="退出全屏">
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M4 9h5V4m6 0v5h5m0 6h-5v5m-6 0v-5H4"/>
+  </svg>退出
+</button>
 <div id="fullscreen-notice" role="status" hidden>按ESC键退出</div>
 
 <dialog id="folder-dialog" aria-labelledby="folder-name">
@@ -8474,9 +8508,20 @@ const rulerIcon = measureButton.querySelector('svg').innerHTML;
 if (matchMedia('(pointer:coarse)').matches) measureButton.title = '点按启用直线测量';
 const compassIcon = '<circle cx="12" cy="6" r="2.5"/><path d="M12 2v1.5M10.8 8.3 5 21M13.2 8.3 19 21M4 12q8 8 16 0"/>';
 
+// WebKit can report click.pointerType === 'mouse' after a touch pointerup.
+// Remember the original contact but advance the tool only on a completed click.
+let measurePointer = '';
+measureButton.addEventListener('pointerdown', event => {
+  measurePointer = event.pointerType;
+});
+measureButton.addEventListener('pointercancel', () => { measurePointer = ''; });
+measureButton.addEventListener('keydown', () => { measurePointer = ''; });
+
 function pagesMeasureClick(event) {
-  const touch = event.pointerType === 'touch' ||
-    (!event.pointerType && matchMedia('(pointer:coarse)').matches);
+  const pointer = measurePointer || event.pointerType;
+  measurePointer = '';
+  const touch = pointer === 'touch' ||
+    (!pointer && matchMedia('(pointer:coarse)').matches);
   const tool = !measure.on ? 'line' :
     touch && measureButton.dataset.tool !== 'circle' ? 'circle' : 'off';
   measure.shape = null;
@@ -8493,6 +8538,8 @@ function pagesMeasureClick(event) {
   setMapMeasure(tool !== 'off');
   if (touch && measure.on) event.stopPropagation();
 }
+
+$('touch-fullscreen-exit').addEventListener('click', () => setMapFullscreen(false));
 
 // Touch is handled before Lite's mouse/pen handlers, only on the map canvas.
 (() => {
