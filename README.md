@@ -1,8 +1,15 @@
-# LunarMap Static 0.4.1
+# LunarMap Static 与 Lite 0.4.2
 
 LunarMap Static 是 [Tsukikage](https://github.com/10deg/Tsukikage) 离线月面地图服务的衍生项目，去除了高程数据及相关功能，改为静态底图，以满足低运算需求的使用场景，也方便衍生体积更小巧的版本。此地图支持浏览全月地形晕渲图和 LROC 实拍拼图，搜索中英文地名、查看地貌轮廓和观测信息、测量球面距离及导出 PNG。
 
 LunarMap Lite 是 LunarMap Static 的轻量分支，省去星历功能，随包附带全月晕渲图和月球正背面实拍图。解压后可直接用浏览器打开，Windows x64 用户也可通过随附的启动器自动加载底图。
+
+## branches
+
+**[在线打开 LunarMap Lite](https://10deg.github.io/LunarMap_sta/)** · GitHub Pages 网页版按当前视野加载底图，无需下载 ZIP 或选择目录。首次打开默认显示月球正面正射图，切换底图时再加载相应影像。网页端支持中英文搜索、地貌标注、测距、手动标记和 PNG 导出，不含星历。
+
+- [`main`](https://github.com/10deg/LunarMap_sta/tree/main) 为项目主分支。Static 和 Lite 离线版请从 [Releases](https://github.com/10deg/LunarMap_sta/releases/latest) 下载。
+- [`gh-pages`](https://github.com/10deg/LunarMap_sta/tree/gh-pages) 为网页版发布分支，仅存放页面、图标、地名库和底图瓦片。网页版独立更新。
 
 ## 特别致谢
 
@@ -15,10 +22,16 @@ LunarMap Lite 是 LunarMap Static 的轻量分支，省去星历功能，随包�
 
 ### 地图操作
 
-- 顶栏左侧可设置地貌标注、搜索地名。底图和投影可直接切换。点击左上角标题可在新标签页打开 GitHub 项目，离线看图无需联网。
+- 顶栏左侧可设置地貌标注、搜索地名。底图和投影可直接切换。点击左上角图标或标题可在新标签页打开 GitHub 项目，离线看图无需联网。
 - 点击顶栏的月面显示设置按钮可调整底图和标注显示。点击地图空白处仍保留设置窗口，按 Esc 或点击关闭按钮可收起。
 - 选中地貌后，详情在浮窗中显示。拖动标题栏可移动窗口，图钉按钮可固定位置。右下角显示经纬度，可一键复制。
 - Static 的观测时间和月相摘要在右下角。点击相应摘要可展开观测信息或月球信息。点击右上角箭头收起顶栏时，两栏一并隐藏，经纬度仍可见。再次展开顶栏后，两栏恢复为摘要。Lite 仅保留经纬度和复制按钮。
+
+### 手动标记（Static 与 Lite）
+
+1. **添加与移动**　开启地貌标注后，按住 Shift 单击月面添加标记点。按住标记文字拖动，圆点会随文字一起移动，鼠标与圆点保持原有间距，便于对准地貌细节。
+2. **编辑**　双击标记，或选中标记后点击右栏名称旁的「编辑标记」。每个标记可单独设置名称、字体、字号、颜色、粗体、文字描边颜色和宽度。描边宽度可设为 0–6 px，设为 0 即关闭。
+3. **保存画面与清除**　标记仅在当前页面保留。刷新或关闭页面前，可导出 PNG 保存带标记的画面。右栏「清除标记点」会一次清除全部手动标记，保留地貌标注。
 
 ## 下载与启动
 
@@ -26,14 +39,23 @@ LunarMap Lite 是 LunarMap Static 的轻量分支，省去星历功能，随包�
 
 | 版本 | 全月底图 | LROC 正面与月背 | 观测信息 |
 |---|---|---|---|
-| [Static Windows x64 ZIP](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.1/LunarMapStatic-0.4.1-Windows-x64.zip) | z0–z5，16,384 × 8,192，约 666 m/px | 自备 TIFF | 2000–2050 年星历 |
-| [Lite 跨平台 ZIP](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.1/LunarMapLite-0.4.1-Kernels-Launcher-x64.zip) | 21,824 × 10,912，约 500 m/px | 内置双面 64P | 无星历 |
+| [Static Windows x64 ZIP](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.2/LunarMapStatic-0.4.2-Windows-x64.zip) | z0–z5，16,384 × 8,192，约 666 m/px | [正面 64P TIFF 单独下载](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.2/LunarMap-near-64P-from-100m.PYR.TIF)，月背选装 | 2000–2050 年星历 |
+| [Lite 跨平台 ZIP](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.2/LunarMapLite-0.4.2-Kernels-Launcher-x64.zip) | 21,824 × 10,912，约 500 m/px | 内置双面 64P | 无星历 |
 
-[0.4.1 发布说明与 SHA-256](https://github.com/10deg/LunarMap_sta/releases/tag/v0.4.1)
+[GitHub 发布页](https://github.com/10deg/LunarMap_sta/releases)列出已发布版本、下载文件和 SHA-256 校验值。请按版本号选择对应的 ZIP。
+
+### 月球正面 64P 修正版
+
+LunarMap 从 [LROC WAC 正面晨光 100M 原图](https://data.lroc.im-ldi.com/lroc/view_rdr_product/WAC_ROI_NEARSIDE_DAWN_O000N0000_100M)重新采样生成了这份底图。它沿用[官方 064P](https://data.lroc.im-ldi.com/lroc/view_rdr_product/WAC_ROI_NEARSIDE_DAWN_O000N0000_064P) 的正射坐标网格和尺寸（7,334 × 7,334，盘心约 474 m/px），影像像素与官方下载版不同。对照 100M 原图，官方 064P 在阿方萨斯、帕里和伯特月溪附近有约 1.2–1.4 km 的向西偏移。重新采样减小了这几处的偏移，地貌标注坐标和月背底图保持不变。
+
+- **Static**　[下载 64P 金字塔 TIFF](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.2/LunarMap-near-64P-from-100m.PYR.TIF)（约 72 MiB）。ZIP 不含实拍图。将 TIFF 放入 `kernels`，点击「月面显示 → 重新扫描」，选择月球正面 64P。如果已有官方正面 064P 金字塔版，请先关闭程序，将旧文件移出该目录。
+- **Lite**　[下载 64P Q70 图包（.lroc）](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.2/LROC-near-64P-from-100m-Q70.lroc)（约 11 MiB）。v0.4.2 已内置，网页版也使用同一套瓦片。更新旧版目录时请先关闭启动器，将下载文件改名为 `LROC-near-64P-Q70.lroc`，替换 `kernels` 内同名文件。正面 .lroc 只保留一份。
 
 ### Lite 版
 
-**先完整解压 ZIP**（约 79 MB），保留以下目录结构。Windows 启动器和 HTML 共用同一份底图。
+**LROC 放大查看**　选择月球正面或月背实拍图，滚动鼠标滚轮，顶栏倍率最高可达 **500×**。随包的 64P 影像和扩展 TIFF 均支持此倍率。超过原始像素比例后，画面保留清晰的像素边界，继续放大不会增加影像细节。双击顶栏倍率可恢复到原始像素比例。500× 上限仅适用于 Lite 的 LROC 实拍图。
+
+**先完整解压 ZIP**（约 75 MB），保留以下目录结构。Windows 启动器和 HTML 共用同一份底图。
 
 ```text
 LunarMapLauncher.exe          Windows x64 可选启动器
@@ -51,7 +73,7 @@ kernels/
 
 保留随包的三个文件，把扩展文件直接放在 `kernels` 内，与 `.lmap`、`.lroc` 并列，无需改名或解包。Lite 不需要星历文件。
 
-- **全月晕渲图**　默认最高层为 500 m/px、AVIF Q80。可[下载 z6.atlas](https://raw.githubusercontent.com/10deg/LunarMap_sta/v0.4.1/kernels/z6.atlas)（85.76 MB，约 333 m/px），保存为 `kernels/z6.atlas`。已有 `z7.atlas`（约 167 m/px）或 `z8.atlas`（约 59 m/px）也可直接添加，允许跳过中间层。z7、z8 需自备。放大地图后程序会按比例自动选层。
+- **全月晕渲图**　默认最高层为 500 m/px、AVIF Q80。可[下载 z6.atlas](https://raw.githubusercontent.com/10deg/LunarMap_sta/main/kernels/z6.atlas)（85.76 MB，约 333 m/px），保存为 `kernels/z6.atlas`。已有 `z7.atlas`（约 167 m/px）或 `z8.atlas`（约 59 m/px）也可直接添加，允许跳过中间层。z7、z8 需自备。放大地图后程序会按比例自动选层。
 - **LROC 实拍图**　随包的两张 64P Q70 影像各为 7,334 × 7,334 像素。需要更高分辨率时，可从[正面晨光](https://data.lroc.im-ldi.com/lroc/view_rdr_product/WAC_ROI_NEARSIDE_DAWN_O000N0000_100M)或[月背暮光](https://data.lroc.im-ldi.com/lroc/view_rdr_product/WAC_ROI_FARSIDE_DUSK_O000N1800_100M)产品页的 Extra Downloads 下载原始 TIFF，推荐带缩放层的金字塔版（`.PYR.TIF`）。可只添加一个半球。请勿使用 PDS `.IMG`、截图或重新编码的图片。
 
 **使新底图生效**　通过启动器打开时，刷新浏览器页面即可。直接打开 HTML 时，进入「月面显示 → 重新选择底图目录」，再次选择完整的 `kernels` 文件夹。用文件多选方式时请一并选中原有底图。加载后在顶栏「底图」中切换全月图或不同分辨率的 LROC 影像。
@@ -60,7 +82,7 @@ kernels/
 
 1. 将 ZIP 完整解压到新文件夹。**只解压最外层一次**，保留 `_internal/app.zip` 和 `_internal/python313.zip` 原样。
 2. 双击 `LunarMapStatic.exe`，浏览器会打开离线地图。在终端按 Ctrl+C 关闭服务。
-3. 内置全月图为 z0–z5，全部采用 Q80。相比 0.3.5 的七层基础图，最高内置采样从约 333 m/px 改为约 666 m/px。需要原来的采样密度时，[下载 z6.atlas](https://raw.githubusercontent.com/10deg/LunarMap_sta/v0.4.1/kernels/z6.atlas)（85.76 MB）并放入程序旁的 `kernels` 文件夹。
+3. 内置全月图为 z0–z5，全部采用 Q80。相比 0.3.5 的七层基础图，最高内置采样从约 333 m/px 改为约 666 m/px。需要原来的采样密度时，[下载 z6.atlas](https://raw.githubusercontent.com/10deg/LunarMap_sta/main/kernels/z6.atlas)（85.76 MB）并放入程序旁的 `kernels` 文件夹。
 
 升级时保留新版星历和基础图包，只迁移自备的分层文件及 LROC TIFF。请勿复制旧版 `_internal` 或用旧合并包覆盖新版底图。
 
@@ -79,7 +101,7 @@ Static 按文件内容识别图层。请保留 `kernels` 中的星历和 `SLDEM-
 | 层级 | 文件 | 分辨率 | 赤道采样 |
 |---|---|---:|---:|
 | 内置 z0–z5 | `SLDEM-base.lmap`（34.03 MB） | 16,384 × 8,192 | 666.3 m/px |
-| 选装 z6 | [下载 z6.atlas](https://raw.githubusercontent.com/10deg/LunarMap_sta/v0.4.1/kernels/z6.atlas)（85.76 MB） | 32,768 × 16,384 | 333.1 m/px |
+| 选装 z6 | [下载 z6.atlas](https://raw.githubusercontent.com/10deg/LunarMap_sta/main/kernels/z6.atlas)（85.76 MB） | 32,768 × 16,384 | 333.1 m/px |
 | 选装 z7 | `z7.atlas` | 65,536 × 32,768 | 166.6 m/px |
 | 选装 z8 | `z8.atlas` | 184,320 × 92,160 | 59.2 m/px |
 
@@ -87,23 +109,24 @@ Static 按文件内容识别图层。请保留 `kernels` 中的星历和 `SLDEM-
 
 ## Static 底图下载与选择
 
-正面与月背的 LROC 实拍影像均为选装，独立于全月图分层。下表列出三种正面图，完整列表见程序中的「月面显示 → 图源」。将任意一份 TIFF 原图放入 `kernels` 即可切换。
+正面与月背的 LROC 实拍影像均为选装，独立于全月图分层。下表列出四种正面图，完整列表见程序中的「月面显示 → 图源」。将任意一份 TIFF 放入 `kernels` 即可切换。
 
 | 文件 | 大小 | 分辨率与范围 | 选择建议 |
 |---|---:|---|---|
+| [LunarMap 正面 64P 修正版](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.2/LunarMap-near-64P-from-100m.PYR.TIF) | 约 72 MiB | 7334 × 7334，月球正面正射 | 由 100M 原图重采样，适合日常浏览和查看地貌标注 |
 | [LROC 100M 金字塔 TIFF](https://pds.lroc.im-ldi.com/data/LRO-L-LROC-5-RDR-V1.0/LROLRC_2001/EXTRAS/BROWSE/WAC_ROI/WAC_ROI_NEARSIDE_DAWN/WAC_ROI_NEARSIDE_DAWN_O000N0000_100M.PYR.TIF) | 约 1.51 GiB | 34748 × 34748，月球正面正射 | 低配置电脑优先选用。九级金字塔，缩小时直接读取较小的图块 |
 | [LROC 100M 普通 TIFF](https://pds.lroc.im-ldi.com/data/LRO-L-LROC-5-RDR-V1.0/LROLRC_2001/EXTRAS/BROWSE/WAC_ROI/WAC_ROI_NEARSIDE_DAWN/WAC_ROI_NEARSIDE_DAWN_O000N0000_100M.TIF) | 约 1.12 GiB | 34748 × 34748，月球正面正射 | 与金字塔版原生采样相同，节省约 400 MiB，缩小时需要更多读取和计算 |
-| [LROC 2011 旧版 TIFF](https://lroc.im-ldi.com/ptif/download_file?fName=wac_nearside.tif) | 约 549 MiB | 24000 × 24000，月球正面正射 | 三版中最省空间，适合看整个月盘，细节少于 100M |
+| [LROC 2011 旧版 TIFF](https://lroc.im-ldi.com/ptif/download_file?fName=wac_nearside.tif) | 约 549 MiB | 24000 × 24000，月球正面正射 | 适合看整个月盘，细节少于 100M |
 
 **LROC 100M 两种 TIFF 任选一份。** [WAC Nearside Dawn 官方产品页](https://data.lroc.im-ldi.com/lroc/view_rdr_product/WAC_ROI_NEARSIDE_DAWN_O000N0000_100M) 的 Extra Downloads 包含普通版和金字塔版。两者盘心采样都是 100 m/px，带地理定位信息。金字塔版预存多个缩放层级，适合频繁缩放。普通版仅存原始分辨率，本地服务缩小时按条带抽样。请使用 TIFF，勿选 PDS 的 .IMG。
 
 **LROC 2011 版**来自 [Nearside Spectacular!](https://lroc.im-ldi.com/images/293)。约 1,300 幅影像拍摄于 2010 年 12 月，赤道太阳入射角从 69° 变到 82°，斜照突出地形起伏。这份历史拼图盘心约 144.8 m/px，缺少地理标签，程序使用官方文件头指纹、文件大小和月盘尺寸匹配标注。
 
-以上三张正面图均为北向上、中心 0°N 0°E 的正射视图，月缘有径向压缩。拍摄时的亮度和阴影固定。改变观测时间只更新星历和几何标注。影像来源为 NASA/GSFC/Arizona State University。
+以上四张正面图均为北向上、中心 0°N 0°E 的正射视图，月缘有径向压缩。拍摄时的亮度和阴影固定。改变观测时间只更新星历和几何标注。影像来源为 NASA/GSFC/Arizona State University。
 
 ### LROC 正面与月背图
 
-在「月面显示 → 图源」选择「月球正面」或「月球背面」。点击产品编号查看官方说明，点击文件大小下载对应 TIFF。✓ 表示该版本已载入。下载后把原图放入程序旁的 `kernels`，点击「重新扫描」。仅需下载想用的半球和分辨率，每档任选金字塔或普通版即可。
+在「月面显示 → 图源」选择「月球正面」或「月球背面」。点击产品编号查看官方说明，点击文件大小下载官方 TIFF。正面 64P 修正版请使用上表的 GitHub 链接。✓ 表示该版本已载入。下载后把原图放入程序旁的 `kernels`，点击「重新扫描」。仅需下载想用的半球和分辨率，每档任选金字塔或普通版即可。
 
 [正面晨光图](https://data.lroc.im-ldi.com/lroc/view_rdr_product/WAC_ROI_NEARSIDE_DAWN_O000N0000_064P)和[月背暮光图](https://data.lroc.im-ldi.com/lroc/view_rdr_product/WAC_ROI_FARSIDE_DUSK_O000N1800_100M)均提供 004P、008P、016P、032P、064P、128P、256P、100M 八档。节省空间可选 **064P 金字塔版**，每张 7,334 × 7,334，约 72 MiB，盘心约 474 m/px。查看小地貌可选 **100M 金字塔版**，每张 34,748 × 34,748，约 1.51 GiB，盘心 100 m/px。
 
@@ -123,7 +146,7 @@ Static 按文件内容识别图层。请保留 `kernels` 中的星历和 `SLDEM-
 ## 看图
 
 - 鼠标滚轮以光标为中心缩放，拖动平移。按 Esc 退出全屏。搜索中英文名后点选结果。点选地貌可读中英文名、位置、直径、类别、备注及现有命名资料。Static 可展开「月球信息」查看全部 17 项。观测位置初始为北纬 30°、东经 120°，时区 UTC+8。
-- 搜索框左侧的「地貌标注」箭头展开设置。几何标注默认收起，点击后在标注设置下方展开。勾选「仅环形坑轮廓」可隐藏其他地貌轮廓。默认密度随窗口和候选地貌数量变化，手动调节后固定，复位恢复自动。MAX 在已启用的分类里解除直径筛选，低倍率下耗时会增加。Shift 单击添加标记，双击编辑，拖动可移动。自定义标记随当前页面保留，刷新前可导出。
+- 搜索框左侧的「地貌标注」箭头展开设置。几何标注默认收起，点击后在标注设置下方展开。勾选「仅环形坑轮廓」可隐藏其他地貌轮廓。默认密度随窗口和候选地貌数量变化，手动调节后固定，复位恢复自动。MAX 在已启用的分类里解除直径筛选，低倍率下耗时会增加。
 - 开启测量，拖动量球面距离，Shift 拖动量圆半径。采用 1737.4 km 球半径，忽略高程起伏。工具栏下载按钮导出当前画布 PNG，含可见标注。
 
 ## Static 数据规格

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>月面地图 · LunarMap Static 0.4.1</title>
+<title>月面地图 · LunarMap Static 0.4.2</title>
 <link rel="icon" type="image/png" href="/static/tsukikage-logo.png">
 <link rel="stylesheet" href="/static/map.css">
 <link rel="stylesheet" href="/static/moon-ui.css">
@@ -14,14 +14,15 @@
 </svg>
 <main class="map-shell" id="map-shell">
   <aside class="map-sidebar map-sidebar-left" id="map-left" aria-label="左栏">
-    <div class="brand moon-bar" title="LunarMap Static">
+    <a class="brand moon-bar" href="https://github.com/10deg/LunarMap_sta" target="_blank" rel="noopener noreferrer"
+       aria-label="LunarMap Static · 在新标签页打开 GitHub 项目" title="在新标签页打开 GitHub 项目 · LunarMap Static">
       <img class="moon-mark" src="/static/tsukikage-logo.png" alt="">
-      <h1><a href="https://github.com/10deg/LunarMap_sta" target="_blank" rel="noopener noreferrer" title="在新标签页打开 GitHub 项目">LunarMap Static</a></h1>
-      <span class="map-version" id="map-version">0.4.1</span>
-      <button class="map-icon-button ghost" type="button" id="map-layout-reset" title="恢复默认工作区布局" aria-label="恢复默认工作区布局">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM8 5v14m8-14v14"/></svg>
-      </button>
-    </div>
+      <h1>LunarMap Static</h1>
+    </a>
+    <span class="map-version" id="map-version">0.4.2</span>
+    <button class="map-icon-button ghost" type="button" id="map-layout-reset" title="恢复默认工作区布局" aria-label="恢复默认工作区布局">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM8 5v14m8-14v14"/></svg>
+    </button>
     <section class="map-window" id="map-window-observer" hidden data-map-window="left" aria-label="观测信息">
       <header class="map-window-head" id="map-window-observer-head" title="点击展开或折叠，拖动标题移动窗口">
         <h2>观测信息</h2>
@@ -170,7 +171,7 @@
             <button id="map-classes-open" aria-controls="map-label-classes" aria-expanded="false">地貌分类</button>
             <button id="map-geometry-open" aria-controls="mark-bar" aria-expanded="false">几何标注</button>
             <button id="manual-clear" class="map-icon-button" aria-label="清空手动标记"
-                    title="清空手动标记（Shift + 点击添加，拖动移动，双击编辑）" disabled>
+                    title="清空手动标记（Shift + 点击添加，拖动文字移动，双击编辑）" disabled>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 12c-1.6 3.1-5 6.4-5 6.4S3 12.6 3 8a6 6 0 1 1 12 0"/><circle cx="9" cy="8" r="2"/><path d="m15 15 6 6m0-6-6 6"/></svg>
             </button>
             <button id="annot-detail-fold" aria-label="收起标注选项" title="收起标注选项" aria-controls="annot-detail" class="map-icon-button">
@@ -447,6 +448,7 @@
 
 
         <div class="right-actions" id="right-actions">
+          <button type="button" id="manual-clear-right" disabled title="清除全部手动标记">清除标记点</button>
           <button type="button" id="map-copy-link" title="复制带当前视角坐标的链接">复制视图链接</button>
           <button type="button" id="copy-coords" title="复制鼠标所在位置的月面坐标">复制坐标</button>
           <button type="button" id="clear-selection" title="取消当前选中的地貌">取消选中</button>
@@ -492,6 +494,10 @@
       <div class="mark-options">
         <label>颜色 <input id="mark-color" type="color"></label>
         <label><input id="mark-bold" type="checkbox"> 粗体</label>
+      </div>
+      <div class="mark-options">
+        <label>描边 <input id="mark-stroke" type="color"></label>
+        <label title="设为 0 关闭文字描边">宽度 px <input id="mark-stroke-width" type="number" min="0" max="6" step="0.1" required></label>
       </div>
       <div class="mark-options">
         <button type="button" id="mark-cancel">取消</button>

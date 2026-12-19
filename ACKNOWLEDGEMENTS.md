@@ -12,13 +12,15 @@ LunarMap Static 是基于 [Tsukikage 月面地图服务](https://github.com/10de
 
 ## 外部影像
 
-用户可从 NASA、GSFC 和 Arizona State University 的 LROC 团队下载 [WAC Nearside Dawn 100M](https://data.lroc.im-ldi.com/lroc/view_rdr_product/WAC_ROI_NEARSIDE_DAWN_O000N0000_100M)、[WAC Farside Dusk 100M](https://data.lroc.im-ldi.com/lroc/view_rdr_product/WAC_ROI_FARSIDE_DUSK_O000N1800_100M) 或 [2011 年 Nearside Spectacular!](https://lroc.im-ldi.com/images/293)。程序读取用户自行下载的原始 TIFF，并按正射投影叠加标注。
+用户可从 NASA、GSFC 和 Arizona State University 的 LROC 团队下载 [WAC Nearside Dawn 100M](https://data.lroc.im-ldi.com/lroc/view_rdr_product/WAC_ROI_NEARSIDE_DAWN_O000N0000_100M)、[WAC Farside Dusk 100M](https://data.lroc.im-ldi.com/lroc/view_rdr_product/WAC_ROI_FARSIDE_DUSK_O000N1800_100M) 或 [2011 年 Nearside Spectacular!](https://lroc.im-ldi.com/images/293)。程序读取用户选择的 TIFF，并按正射投影叠加标注。
 
 ## 内置全月图
 
-本项目使用 [SLDEM2015](https://imbrium.mit.edu/DATA/SLDEM2015/) 与极区 LOLA 高程数据制作基础图包，采用 [NASA SVS CGI Moon Kit](https://svs.gsfc.nasa.gov/4720) 的月面色彩资料调色。感谢 NASA、GSFC、MIT、JAXA/SELENE 及 LRO 团队。Static 随附固定光向晕渲的前六层图块。Lite 随附约 500 m/px 的全月晕渲图及 LROC WAC 正面晨光、月背暮光 064P 拼图（NASA/GSFC/Arizona State University）。两个版本均不含原始高程数据。
+本项目使用 [SLDEM2015](https://imbrium.mit.edu/DATA/SLDEM2015/) 与极区 LOLA 高程数据制作基础图包，采用 [NASA SVS CGI Moon Kit](https://svs.gsfc.nasa.gov/4720) 的月面色彩资料调色。感谢 NASA、GSFC、MIT、JAXA/SELENE 及 LRO 团队。Static 随附固定光向晕渲的前六层图块。Lite 随附约 500 m/px 的全月晕渲图及 LROC WAC 正面晨光、月背暮光 64P 拼图（NASA/GSFC/Arizona State University）。两个版本均不含原始高程数据。
 
 ## 星历与运行环境
 
 - [NASA/JPL NAIF](https://naif.jpl.nasa.gov/pub/naif/generic_kernels/) 的 SPICE 工具及星历内核用于计算月球位置、月相和观测几何，DE440s 日地月轨道和月球姿态文件为项目裁剪的子集，保留原始系数。随程序提供的文件列于 [SHA256SUMS](SHA256SUMS)。
 - Windows 便携版使用 [CPython](https://www.python.org/)、[NumPy](https://numpy.org/) 和 [SpiceyPy](https://github.com/AndrewAnnex/SpiceyPy)。相关许可见 [licenses](licenses/)。
+
+自 v0.4.2 起，Lite 随包和项目单独提供的正面 64P 影像由 LunarMap 使用 LROC WAC Nearside Dawn 100M 原图重新采样生成。影像来源为 NASA / GSFC / Arizona State University，重采样与 AVIF 编码由本项目完成。月背仍使用官方 064P 影像。

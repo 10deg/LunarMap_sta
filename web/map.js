@@ -4267,6 +4267,10 @@ async function runSearch(event) {
 const MANUAL_COLOUR = '#ff5a52';
 const MANUAL_LIMIT = 10;
 
+function markStrokeWidth(mark) {
+  return mark.strokeWidth ?? Math.min(6, Math.max(1.4, Math.round((mark.size || labelFontPx()) * 2.2) / 10));
+}
+
 function drawManualMarks() {
   state.manualLayout = [];
   if (!state.labels || !state.manualMarks.length) return;
@@ -4285,7 +4289,8 @@ function drawManualMarks() {
     const width = Math.max(fontPx * 1.4, ctx.measureText(mark.text).width) + 7;
     const height = fontPx * 1.35;
     let labelX = point.x + radius + 5;
-    if (labelX + width > state.width - 2) {
+    const drag = state.manualDrag?.id === mark.id ? state.manualDrag : null;
+    if (drag ? drag.leftSide : labelX + width > state.width - 2) {
       labelX = point.x - radius - 5 - width;
     }
     labelX = Math.max(2, Math.min(state.width - width - 2, labelX));
@@ -4310,9 +4315,13 @@ function drawManualMarks() {
       ctx.strokeStyle = state.markerStroke || '#030509';
       ctx.stroke();
     }
-    ctx.lineWidth = Math.max(1.4, fontPx * 0.22);
-    ctx.strokeStyle = 'rgba(12, 14, 20, .9)';
-    ctx.strokeText(mark.text, labelX + 3, labelY + height / 2);
+    const stroke = markStrokeWidth(mark);
+    if (stroke > 0) {
+      ctx.lineWidth = stroke;
+      ctx.strokeStyle = mark.stroke || '#0c0e14';
+      ctx.lineJoin = 'round';
+      ctx.strokeText(mark.text, labelX + 3, labelY + height / 2);
+    }
     ctx.fillStyle = mark.color || MANUAL_COLOUR;
     ctx.fillText(mark.text, labelX + 3, labelY + height / 2);
     state.manualLayout.push({
@@ -4321,6 +4330,11 @@ function drawManualMarks() {
     });
   }
   ctx.restore();
+}
+
+function onMarkText(item, x, y) {
+  return x >= item.left && x <= item.right && y >= item.top - 2 && y <= item.bottom + 2
+    && Math.hypot(x - item.x, y - item.y) > item.radius + 4;
 }
 
 function manualAt(sx, sy) {
@@ -4364,8 +4378,10 @@ function addManualMarkAt(geo) {
 function updateManualCount() {
   const button = $('manual-clear');
   const count = state.manualMarks.length;
-  button.disabled = !count;
-  button.title = `清空手动标记（${count}/${MANUAL_LIMIT}） · Shift + 点击添加，拖动移动，双击编辑`;
+  const clear = $('manual-clear-right');
+  clear.disabled = button.disabled = !count;
+  clear.title = `清除全部手动标记（${count}）`;
+  button.title = `清空手动标记（${count}/${MANUAL_LIMIT}） · Shift + 点击添加，拖动文字移动，双击编辑`;
 }
 
 function clearManualMarks() {
@@ -4391,13 +4407,17 @@ function selectManualMark(mark) {
   panel.innerHTML = '';
   const name = document.createElement('h3');
   name.textContent = mark.text;
-  panel.appendChild(name);
+  const heading = document.createElement('div');
+  heading.className = 'mark-heading';
+  heading.appendChild(name);
+  panel.appendChild(heading);
   const facts = document.createElement('dl');
   for (const [label, value] of [
     ['类型', '手动标记'], ['坐标', formatCoord(mark.lon, mark.lat)],
     ['字体', ({serif: '衬线', monospace: '等宽'})[mark.face] || '无衬线'],
     ['字号', (mark.size ? mark.size + ' px' : '自动') + (mark.bold ? ' · 粗体' : '')],
     ['颜色', mark.color || MANUAL_COLOUR],
+    ['描边', markStrokeWidth(mark) ? `${mark.stroke || '#0c0e14'} · ${markStrokeWidth(mark)} px` : '关闭'],
   ]) {
     const dt = document.createElement('dt'), dd = document.createElement('dd');
     dt.textContent = label;
@@ -4410,7 +4430,7 @@ function selectManualMark(mark) {
   edit.type = 'button';
   edit.textContent = '编辑标记';
   edit.addEventListener('click', () => editManualMark(mark));
-  panel.appendChild(edit);
+  heading.appendChild(edit);
   wideUI.selection(mark);
   render();
 }
@@ -4422,6 +4442,8 @@ function editManualMark(mark) {
   $('mark-size').value = mark.size || '';
   $('mark-color').value = mark.color || MANUAL_COLOUR;
   $('mark-bold').checked = !!mark.bold;
+  $('mark-stroke').value = mark.stroke || '#0c0e14';
+  $('mark-stroke-width').value = markStrokeWidth(mark);
   $('mark-editor').showModal();
   $('mark-text').select();
 }
@@ -4439,6 +4461,7 @@ function wireMarkEditor() {
     Object.assign(mark, {
       text, size: Number($('mark-size').value), face: $('mark-face').value,
       color: $('mark-color').value, bold: $('mark-bold').checked,
+      stroke: $('mark-stroke').value, strokeWidth: $('mark-stroke-width').valueAsNumber,
     });
     $('mark-editor').close();
     selectManualMark(mark);
@@ -4534,10 +4557,17 @@ stage.addEventListener('pointerdown', (event) => {
   }
   const manual = manualAt(point.x, point.y);
   if (manual) {
-    beginInteraction();
     selectManualMark(manual.mark);
-    state.manualDrag = { id: manual.mark.id, x: point.x, y: point.y };
-    stage.setPointerCapture(event.pointerId);
+    hideTooltip();
+    if (onMarkText(manual, point.x, point.y)) {
+      beginInteraction();
+      state.manualDrag = {
+        id: manual.mark.id, pointerId: event.pointerId, x: point.x, y: point.y,
+        dx: manual.x - point.x, dy: manual.y - point.y, leftSide: manual.left < manual.x,
+      };
+      stage.style.cursor = 'grabbing';
+      stage.setPointerCapture(event.pointerId);
+    }
     setStatus(`${manual.mark.text}：${formatCoord(manual.mark.lon, manual.mark.lat)}`);
     event.preventDefault();
     return;
@@ -4605,14 +4635,17 @@ stage.addEventListener('pointermove', (event) => {
   }
   if (state.manualDrag) {
     const drag = state.manualDrag;
+    if (drag.pointerId !== event.pointerId) return;
     if (!drag.moved && Math.hypot(point.x - drag.x, point.y - drag.y) < 3) return;
     drag.moved = true;
-    if (geo) {
-      const mark = state.manualMarks.find((item) => item.id === state.manualDrag.id);
+    const anchor = {x: point.x + drag.dx, y: point.y + drag.dy};
+    const location = screenToLonLat(anchor.x, anchor.y);
+    if (location && insideScreen(anchor, 0)) {
+      const mark = state.manualMarks.find((item) => item.id === drag.id);
       if (mark) {
-        mark.lon = geo.lon;
-        mark.lat = geo.lat;
-        updatePositionReadout(geo.lon, geo.lat, point);
+        mark.lon = location.lon;
+        mark.lat = location.lat;
+        updatePositionReadout(location.lon, location.lat, anchor);
         renderSoon();
         setStatus(`${mark.text}：${formatCoord(mark.lon, mark.lat)}`);
       }
@@ -4621,6 +4654,13 @@ stage.addEventListener('pointermove', (event) => {
     return;
   }
   if (geo) updatePositionReadout(geo.lon, geo.lat, point);
+  const manual = !state.fullscreen && manualAt(point.x, point.y);
+  if (manual) {
+    state.hover = null;
+    stage.style.cursor = onMarkText(manual, point.x, point.y) ? 'grab' : 'pointer';
+    hideTooltip();
+    return;
+  }
   const hit = featureAt(point.x, point.y);
   state.hover = hit;
   if (hit) {
@@ -4652,6 +4692,8 @@ function endDrag(event) {
     return;
   }
   if (state.manualDrag) {
+    if (event?.pointerId != null && state.manualDrag.pointerId !== event.pointerId) return;
+    stage.style.cursor = '';
     const moved = state.manualDrag.moved;
     state.manualDrag = null;
     if (moved && state.selectedMark) selectManualMark(state.selectedMark);
@@ -5588,6 +5630,7 @@ function wire() {
   $('fit').addEventListener('click', fitView);
   if ($('manual-clear')) {
     $('manual-clear').addEventListener('click', clearManualMarks);
+    $('manual-clear-right').addEventListener('click', clearManualMarks);
   }
   updateManualCount();
   if ($('map-fullscreen')) {
