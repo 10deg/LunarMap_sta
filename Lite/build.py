@@ -18,7 +18,7 @@ def build():
     html = text(web / "index.html")
     notices = text(root.parent / "LICENSE") + "\n" + text(root / "src/ACKNOWLEDGEMENTS.md")
     html = html.replace("<!doctype html>", "<!doctype html>\n<!--\n" + notices + "\n-->")
-    html = html.replace("/static/lite.webp", "data:image/webp;base64," + encoded(web / "lite.webp"))
+    html = html.replace("/static/lite.png", "data:image/png;base64," + encoded(web / "lite.png"))
     html = html.replace("16384 × 8192", "—").replace("666.3 m/px", "—")
     for css in ("map.css", "moon-ui.css"):
         html = html.replace(f'<link rel="stylesheet" href="/static/{css}">',

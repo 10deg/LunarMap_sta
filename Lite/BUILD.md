@@ -1,6 +1,6 @@
 # LunarMap Lite
 
-直接打开本目录的 LunarMapLite.html 并选择 kernels，或在 Windows x64 下运行 LunarMapLauncher.exe 自动加载。默认底图为 500 m Q80 全月图与正背面 64P Q70 影像。正面和月背均使用从 100M 重采样的图包。分别将 `exports/{side}-64P/LROC-{side}-64P-from-100m-Q70.lroc` 复制为 `Lite/kernels/LROC-{side}-64P-Q70.lroc`，其中 `{side}` 为 `near` 或 `far`。每面只保留一份。z6–z8 扩展图层与 Static 共用文件格式，按需从项目根目录的 kernels 取用。
+直接打开本目录的 LunarMapLite.html 并选择 kernels，或在 Windows x64 下运行 LunarMapLauncher.exe 自动加载。默认底图为 500 m Q80 全月图与正背面 64P Q70 影像。正面和月背均使用从 100M 重采样的图包。首次构建时，可从 [v0.4.4 离线包](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.4/LunarMapLite-0.4.4-Kernels-Launcher-x64.zip) 提取 `kernels/` 到 `Lite/`。如需单独替换正背面图包，请参阅 [64P 修正版说明](https://github.com/10deg/LunarMap_sta/blob/main/README.md#正面与月背-64p-修正版)。每面保留一份。z6–z8 扩展图层与 Static 共用文件格式，可按需放入 `Lite/kernels/`。
 
 ## 维护
 

@@ -2,4 +2,4 @@
 *.sh text eol=lf
 *.gz binary
 *.ico binary
-*.webp binary
+*.png binary
