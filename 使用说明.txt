@@ -1,4 +1,4 @@
-﻿LunarMap Static 0.4.4 · Windows x64 便携版
+﻿LunarMap Static 0.4.5 · Windows x64 便携版
 
 星历为 9.82 MB 的日地月裁剪版，支持 2000–2050 年。
 请解压到新文件夹，保留 _internal 内的 app.zip 和 python313.zip 原样。运行 LunarMapStatic.exe。浏览器自动打开内置全月图。

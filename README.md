@@ -1,4 +1,4 @@
-# LunarMap Static 与 Lite 0.4.4
+# LunarMap Static 与 Lite 0.4.5
 
 LunarMap Static 是 [Tsukikage](https://github.com/10deg/Tsukikage) 离线月面地图服务的衍生项目，去除了高程数据及相关功能，改为静态底图，以满足低运算需求的使用场景，也方便衍生体积更小巧的版本。此地图支持浏览全月地形晕渲图和 LROC 实拍拼图，搜索中英文地名、查看地貌轮廓和观测信息、测量球面距离及导出 PNG。
 
@@ -6,7 +6,9 @@ LunarMap Lite 是 LunarMap Static 的轻量分支，省去星历功能，随包�
 
 [LunarMap 在线版](https://10deg.github.io/LunarMap_sta/) 基于 Lite，通过 GitHub Pages 提供。用手机、平板或电脑打开链接即可看图，无需安装程序或选择底图目录。首次打开默认显示月球正面。浏览器先加载当前视野所需的瓦片，平移、缩放或切换底图时再按需加载。在线版支持中英文地貌搜索、标注、测量和 PNG 导出，可临时导入本地底图。在线底图需要联网，观测时间和星历功能请使用 Static。
 
-仓库的 [`main`](https://github.com/10deg/LunarMap_sta/tree/main) 分支维护 Static 源码和离线版发布流程，Static 与 Lite 的安装包通过 [GitHub Releases](https://github.com/10deg/LunarMap_sta/releases/latest) 分发。[`gh-pages`](https://github.com/10deg/LunarMap_sta/tree/gh-pages) 分支存放在线版页面、图标、地名库和底图瓦片，可独立于离线版更新。
+[`main`](https://github.com/10deg/LunarMap_sta/tree/main) 维护 Static 源码和离线版发布流程，[`lite`](https://github.com/10deg/LunarMap_sta/tree/lite) 独立维护 Lite 网页和 Windows 启动器源码，[`gh-pages`](https://github.com/10deg/LunarMap_sta/tree/gh-pages) 存放在线版页面、图标、地名库和按需加载的底图瓦片。
+
+**源码和在线版为 0.4.5**，统一使用照明率 68% 的盈凸月图标，保留暗面的地照，月盘外透明。[离线安装包](https://github.com/10deg/LunarMap_sta/releases/tag/v0.4.4) 仍为 v0.4.4。
 
 ## 特别致谢
 
@@ -43,7 +45,7 @@ LunarMap Lite 是 LunarMap Static 的轻量分支，省去星历功能，随包�
 
 ## 下载与启动
 
-[v0.4.4 发布说明](https://github.com/10deg/LunarMap_sta/releases/tag/v0.4.4) · [下载 SHA-256 校验清单](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.4/SHA256SUMS-0.4.4.txt)
+离线版 **v0.4.4** · [发布说明](https://github.com/10deg/LunarMap_sta/releases/tag/v0.4.4) · [下载 SHA-256 校验清单](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.4/SHA256SUMS-0.4.4.txt)
 
 两个离线版均已加入触屏手势、直线与圆规测量、搜索目标临时标注和底图亮度复位。正面与月背修正版底图沿用 v0.4.3，已有图包可继续使用。
 
@@ -164,6 +166,10 @@ Static 按文件内容识别图层。请保留 `kernels` 中的星历和 `SLDEM-
 ## 启动 Static 源码版
 
 在项目根目录使用 Python 3.10–3.12 创建虚拟环境，安装 `requirements.txt` 后执行 `python -B run.py`。底图放在 `run.py` 同级的 `kernels` 内。也可使用本地 .venv 与 macOS 的「启动月面地图.command」或 Windows 的 `start-windows.cmd`。默认地址为 [本机地图](http://127.0.0.1:8788/)，端口被占用时以终端提示为准。
+
+## 启动 Lite 源码版
+
+从 [`lite` 分支](https://github.com/10deg/LunarMap_sta/tree/lite) 获取源码，在仓库根目录运行 `python3 Lite/build.py`。从上方 Lite 离线包中提取 `kernels` 文件夹到 `Lite/`，打开生成的 `Lite/LunarMapLite.html` 并选择该文件夹。详见 [Lite 构建说明](https://github.com/10deg/LunarMap_sta/blob/lite/Lite/BUILD.md)。
 
 ## 看图
 
