@@ -214,7 +214,7 @@ int WINAPI wWinMain(HINSTANCE app,HINSTANCE prev,PWSTR cmd,int show){
  wchar_t *p=n&&n<32768?wcsrchr(path,L'\\'):NULL;
  if(p)*p=0;
  if(!p||!SetCurrentDirectoryW(path)||!prepare()){
-  MessageBoxW(NULL,L"请将启动器与目录版 0.4.5 的 LunarMapLite.html 和 kernels 放在同一目录。",L"LunarMap Lite",MB_ICONERROR);return 1;
+  MessageBoxW(NULL,L"请将启动器与目录版 0.4.6 的 LunarMapLite.html 和 kernels 放在同一目录。",L"LunarMap Lite",MB_ICONERROR);return 1;
  }
  if(!start()){MessageBoxW(NULL,L"无法启动本地服务。",L"LunarMap Lite",MB_ICONERROR);return 2;}
  MultiByteToWideChar(CP_UTF8,0,url,-1,link,128);

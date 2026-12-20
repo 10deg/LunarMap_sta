@@ -2,8 +2,8 @@
 #pragma code_page(65001)
 1 ICON "map.ico"
 1 VERSIONINFO
-FILEVERSION 0,4,5,0
-PRODUCTVERSION 0,4,5,0
+FILEVERSION 0,4,6,0
+PRODUCTVERSION 0,4,6,0
 FILEOS 0x40004
 FILETYPE 1
 BEGIN
@@ -12,9 +12,9 @@ BEGIN
     BLOCK "080404B0"
     BEGIN
       VALUE "FileDescription", "LunarMap Lite"
-      VALUE "FileVersion", "0.4.5"
+      VALUE "FileVersion", "0.4.6"
       VALUE "ProductName", "LunarMap Lite"
-      VALUE "ProductVersion", "0.4.5"
+      VALUE "ProductVersion", "0.4.6"
       VALUE "OriginalFilename", "LunarMapLauncher.exe"
     END
   END
@@ -26,11 +26,11 @@ END
 
 101 DIALOGEX 0, 0, 316, 128
 STYLE 0x80CA08C8
-CAPTION "LunarMap Lite 0.4.5"
+CAPTION "LunarMap Lite 0.4.6"
 FONT 9, "Microsoft YaHei UI"
 BEGIN
     ICON 1, 110, 10, 9, 20, 20
-    LTEXT "LunarMap Lite  0.4.5    |    Windows x64", 111, 39, 12, 265, 14
+    LTEXT "LunarMap Lite  0.4.6    |    Windows x64", 111, 39, 12, 265, 14
     EDITTEXT 112, 10, 33, 296, 57, 0x50210844
     DEFPUSHBUTTON "重新打开地图", 113, 10, 99, 90, 20
     PUSHBUTTON "打开 kernels", 114, 106, 99, 74, 20

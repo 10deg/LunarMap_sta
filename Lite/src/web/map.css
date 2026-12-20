@@ -437,7 +437,7 @@ html[data-ui] .map-tools .moon-bar :is(.header-actions, .map-label-bar) button {
 }
 html[data-ui] .map-tools .header-actions :is(#zoom-in, #zoom-out) { font-size: 15px; }
 .map-tools #zoom-label { font: var(--ui-small) var(--ui-mono); }
-:is(#zoom-label, #fact-zoom) { white-space: nowrap; user-select: none; }
+:is(#zoom-label, #fact-zoom) { white-space: nowrap; user-select: none; touch-action: manipulation; }
 :is(#zoom-label, #fact-zoom) .zoom-factor {
   padding: 0;
   border: 0;
@@ -447,7 +447,7 @@ html[data-ui] .map-tools .header-actions :is(#zoom-in, #zoom-out) { font-size: 1
   vertical-align: baseline;
   touch-action: manipulation;
 }
-:is(#zoom-label, #fact-zoom) .zoom-factor:enabled:is(:hover, :focus-visible) {
+:is(#zoom-label, #fact-zoom) .zoom-factor:enabled:is(:hover:where(:not([data-pointer="touch"])), :focus-visible) {
   color: var(--accent-ink);
   text-decoration: underline;
   text-underline-offset: 3px;

@@ -192,7 +192,8 @@ window.liteWide = {
       const beside=w-display.offsetWidth-info.offsetWidth-18;
       home(display,Math.max(10,beside<10?settingX:Math.min(beside,settingX)),top);
       if (!item || info.hidden || info.style.left) return;
-      const point=lonlatToScreen(item.lon,item.lat);
+      const {lon, lat} = labelPosition(item);
+      const point=lonlatToScreen(lon,lat);
       const iw=info.offsetWidth,ih=info.offsetHeight,rightX=w-iw-10,bottom=limit-ih;
       const candidates=[[rightX,top],[10,top],[rightX,bottom],[10,bottom]];
       function score([x,y]) {

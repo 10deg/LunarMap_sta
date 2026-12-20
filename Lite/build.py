@@ -25,7 +25,9 @@ def build():
                             "<style>" + text(web / css) + "</style>")
     html = html.replace("</head>", "<style>" + text(web / "wide.css") + "</style></head>")
     catalogue = encoded(root.parent / "data/catalog.json.gz")
+    labels = encoded(root.parent / "data/crater_labels_v5_1.bin")
     scripts = [
+        f'<script id="crater_labels_v5_1.bin" type="application/octet-stream">{labels}</script>',
         f'<script id="catalog.gz" type="application/octet-stream">{catalogue}</script>',
         '<script id="wac" type="application/json">' + text(web / "wac.json") + '</script>',
     ]

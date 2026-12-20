@@ -8,7 +8,29 @@ function foldName(text) {
     .replace(/[ßøæœłđ]/g, ch => substitutions[ch]).trim().replace(/\s+/g,' ');
 }
 
-function indexCatalogue(data) {
+// The optional V5.1 table is separate from the IAU catalogue. Check the
+// entire payload before using any record, including on offline file: pages.
+function craterCentres(buffer) {
+  const centres = new Map();
+  if (!buffer || buffer.byteLength !== 62610) return centres;
+  let crc = -1;
+  for (const byte of new Uint8Array(buffer)) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
+  }
+  if ((~crc >>> 0) !== 0x12828718) return centres;
+  const view = new DataView(buffer);
+  for (let i = 0; i < buffer.byteLength; i += 10) {
+    centres.set(String(view.getUint16(i, true)), {
+      lon: view.getInt32(i + 2, true) / 1e6,
+      lat: view.getInt32(i + 6, true) / 1e6,
+    });
+  }
+  return centres;
+}
+
+function indexCatalogue(data, calibration) {
+  const centres = craterCentres(calibration);
   const layers = data.layers;
   layers.layers = layers.layers.filter(layer => layer.id !== 'libration');
   layers.feature_classes = layers.feature_classes.filter(key => key !== 'libration');
@@ -16,6 +38,8 @@ function indexCatalogue(data) {
   const groups = new Map(), families = new Map();
   const names = rows.map(row => {
     if (row.class === 'crater') {
+      const centre = centres.get(row.feature_id);
+      if (centre) row.label_center = centre;
       const parent = row.name_en.trim().replace(/\s+[A-Z]{1,2}$/, '');
       if (!groups.has(parent)) groups.set(parent, []);
       groups.get(parent).push(row);
@@ -44,7 +68,8 @@ function indexCatalogue(data) {
     let total = 0;
     for (const row of rows) {
       if (!enabled.has(row.class)) continue;
-      const {lon,lat,diameter_km:d} = row;
+      const {lon,lat} = row.label_center || row;
+      const d = row.diameter_km;
       if (d > 0 && d < floor && !exempt.has(row.class)) continue;
       // Include formations whose rim crosses the viewport or the date line.
       const radius = Math.max(0,d || 0)*90/(Math.PI*1737.4);
@@ -77,7 +102,11 @@ async function loadLite() {
   const levels = [], plates = [];
   state.health = {levels,plates,wac:JSON.parse(document.getElementById('wac').textContent)};
   embeddedAtlas = null;
-  catalogue = indexCatalogue(await inflate('catalog.gz').json());
+  let calibration;
+  try {
+    calibration = await embeddedFile('crater_labels_v5_1.bin').arrayBuffer();
+  } catch { /* The original catalogue remains usable without the overlay. */ }
+  catalogue = indexCatalogue(await inflate('catalog.gz').json(), calibration);
   $('fact-features').textContent = catalogue.count.toLocaleString();
   buildLayerList(catalogue.layers);
 }

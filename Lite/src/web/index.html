@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>月面地图 · LunarMap Lite 0.4.5 · 本地目录版</title>
+<title>月面地图 · LunarMap Lite 0.4.6 · 本地目录版</title>
 <link rel="icon" type="image/png" href="/static/lite.png">
 <link rel="stylesheet" href="/static/map.css">
 <link rel="stylesheet" href="/static/moon-ui.css">
@@ -15,12 +15,12 @@
 <main class="map-shell" id="map-shell">
   <aside class="map-sidebar map-sidebar-left" id="map-left" aria-label="左栏">
     <a class="brand moon-bar" href="https://github.com/10deg/LunarMap_sta" target="_blank" rel="noopener noreferrer"
-       aria-label="LunarMap Lite · 在新标签页打开 GitHub 项目" title="在新标签页打开 GitHub 项目 · LunarMap Lite 0.4.5">
+       aria-label="LunarMap Lite · 在新标签页打开 GitHub 项目" title="在新标签页打开 GitHub 项目 · LunarMap Lite 0.4.6">
       <img class="moon-mark" alt="">
       <script>document.currentScript.previousElementSibling.src = document.querySelector('link[rel=icon]').href</script>
       <h1>LunarMap Lite</h1>
     </a>
-    <span class="map-version" id="map-version">0.4.5</span>
+    <span class="map-version" id="map-version">0.4.6</span>
     <button class="map-icon-button ghost" type="button" id="map-layout-reset" title="恢复默认工作区布局" aria-label="恢复默认工作区布局">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM8 5v14m8-14v14"/></svg>
     </button>
@@ -342,7 +342,7 @@
 
 
         <div class="right-actions" id="right-actions">
-          <button type="button" id="manual-clear-right" disabled title="清除全部手动标记">清除标记点</button>
+          <button type="button" id="manual-clear-right" hidden disabled title="清除全部手动标记">清除标记点</button>
           <button type="button" id="map-copy-link" title="复制带当前视角坐标的链接">复制视图链接</button>
           <button type="button" id="copy-coords" title="复制鼠标所在位置的月面坐标">复制坐标</button>
           <button type="button" id="clear-selection" title="取消当前选中的地貌">取消选中</button>

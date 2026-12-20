@@ -1211,7 +1211,8 @@ function chooseBase(id,reset=false) {
   const plate=availablePlates.get(id);
   if (!plate) return;
   rememberDisc();
-  if (state.selected && !onHemisphere(state.selected.lon,state.selected.lat,plate.center))
+  const selected = state.selected && labelPosition(state.selected);
+  if (selected && !onHemisphere(selected.lon,selected.lat,plate.center))
     selectFeature(null);
   if (plate!==state.plate) clearPlateCache();
   state.plate=plate;
@@ -1774,8 +1775,10 @@ async function refreshFeatures() {
     const payload = catalogue.visible({west,east,south,north,classes,
       zoom:max ? 8 : Math.floor(viewZoom()), limit:max || onDisc() ? 12000 : 5000});
     if (seq !== state.featureSeq) return;
-    state.features = (payload.features || []).filter(f => onDisc()
-      ? onHemisphere(f.lon,f.lat) : Math.abs(f.lat)<=latLimit());
+    state.features = (payload.features || []).filter(feature => {
+      const {lon, lat} = labelPosition(feature);
+      return onDisc() ? onHemisphere(lon, lat) : Math.abs(lat) <= latLimit();
+    });
     autoLabelDensity();
     state.featureTotal = Number(payload.total) || state.features.length;
     updateFeatureCount();
@@ -1787,10 +1790,16 @@ async function refreshFeatures() {
   }
 }
 
+// Keep the catalogue coordinates for details, tooltips and copying.
+function labelPosition(feature) {
+  return feature.class === 'crater' && feature.label_center ? feature.label_center : feature;
+}
+
 function featurePixels(feature) {
-  const screen = lonlatToScreen(feature.lon, feature.lat);
+  const {lon, lat} = labelPosition(feature);
+  const screen = lonlatToScreen(lon, lat);
   const world = worldSize();
-  const kmPerPixel = onDisc() ? 1737.4/discRadius() : (KM_PER_DEGREE * Math.cos(feature.lat * Math.PI / 180))
+  const kmPerPixel = onDisc() ? 1737.4/discRadius() : (KM_PER_DEGREE * Math.cos(lat * Math.PI / 180))
     / ((world.w / 360) * state.scale);
   const diameter = Math.max(0, Number(feature.diameter_km) || 0);
   const diameterPx = kmPerPixel > 0 ? diameter / kmPerPixel : 0;
@@ -1831,7 +1840,9 @@ function outlineOnScreen(feature, margin) {
  */
 function visibleOutlineAnchor(feature, margin) {
   const outline = feature && feature.outline;
-  const segments = outline && projectOutlineSegments(outline, true);
+  const segments = outline?.kind === 'circle' && feature.label_center
+    ? featureRimSegments(feature, outline.radius_km * 2)?.segments
+    : outline && projectOutlineSegments(outline, true);
   if (!segments) return null;
   const middleX = state.width / 2;
   const middleY = state.height / 2;
@@ -2244,11 +2255,12 @@ function drawFeatures() {
 }
 
 /** The true-diameter circle on the sphere, projected for this map view. */
-function featureRimSegments(feature) {
-  const diameter = Number(feature.diameter_km) || 0;
+function featureRimSegments(feature, diameterKm = feature.diameter_km) {
+  const diameter = Number(diameterKm) || 0;
   if (!(diameter > 0)) return null;
   const angular = (0.5 * diameter) / 1737.4;
-  const centre = unitVector(feature.lon, feature.lat);
+  const position = labelPosition(feature);
+  const centre = unitVector(position.lon, position.lat);
   const helper = Math.abs(centre[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
   const e1raw = [
     centre[1] * helper[2] - centre[2] * helper[1],
@@ -2269,15 +2281,15 @@ function featureRimSegments(feature) {
   // the rim is then built in unwrapped longitude, so it stays one continuous
   // ring; the half outside the canvas is simply clipped, never mirrored to the
   // other edge as a second half-ring.
-  let lon0 = feature.lon;
+  let lon0 = position.lon;
   if (!globe) {
     // Match the copy the marker and caption use: lonlatToScreen wraps +180
     // to −180, while the raw projection does not.  Pick the raw longitude
     // whose centre lands on that same side of the picture.
-    const centreScreen = lonlatToScreen(feature.lon, feature.lat);
+    const centreScreen = lonlatToScreen(position.lon, position.lat);
     let best = Infinity;
-    for (const candidate of [feature.lon - 360, feature.lon, feature.lon + 360]) {
-      const point = lonlatToScreenRaw(candidate, feature.lat);
+    for (const candidate of [position.lon - 360, position.lon, position.lon + 360]) {
+      const point = lonlatToScreenRaw(candidate, position.lat);
       const distance = Math.abs(point.x - centreScreen.x);
       if (distance < best) {
         best = distance;
@@ -2410,14 +2422,12 @@ function drawFeatureOutline(item) {
     if (!(radiusKm > 0)) return false;
     const apparent = item.kmPerPixel > 0 ? (radiusKm * 2) / item.kmPerPixel : 0;
     if (apparent < 2.4) return false;   // a two-pixel circle is just noise
-    // The gazetteer's name anchor can be rounded or offset from the rim.
+    // Uncalibrated circles keep their own outline centre, which can differ
+    // from the catalogue name anchor. V5.1 changes only the centre.
     const center = outline.center;
-    const useCenter = Array.isArray(center) && center.length===2 && center.every(Number.isFinite);
-    const rim = featureRimSegments({
-      lon: useCenter ? center[0] : feature.lon,
-      lat: useCenter ? center[1] : feature.lat,
-      diameter_km: radiusKm * 2,
-    });
+    const useCenter = !feature.label_center && Array.isArray(center)
+      && center.length === 2 && center.every(Number.isFinite);
+    const rim = featureRimSegments(useCenter ? {lon: center[0], lat: center[1]} : feature, radiusKm * 2);
     if (!rim) return false;
     segments = rim.segments;
   } else {
@@ -3743,13 +3753,14 @@ function selectFeature(feature, showDetails = true) {
 }
 
 function focusFeature(feature) {
-  if (onDisc() && !onHemisphere(feature.lon,feature.lat)) {
+  const {lon, lat} = labelPosition(feature);
+  if (onDisc() && !onHemisphere(lon,lat)) {
     const other=preferredPlateId(180-discCenter());
     if (other) chooseBase(other);
   }
-  if (onDisc() && onHemisphere(feature.lon,feature.lat)) {
-    state.disc={...discPoint(feature.lon,feature.lat),k:Math.max(4,state.disc.k)};
-    updatePositionReadout(feature.lon,feature.lat);
+  if (onDisc() && onHemisphere(lon,lat)) {
+    state.disc={...discPoint(lon,lat),k:Math.max(4,state.disc.k)};
+    updatePositionReadout(lon,lat);
     clampCenter();
     selectSearchResult(feature);
     scheduleFeatures();
@@ -3760,12 +3771,12 @@ function focusFeature(feature) {
     setStatus('请载入对应半球的 LROC 图或全月图');
     return;
   }
-  if (onDisc() || (mercator() && Math.abs(feature.lat)>85)) changeMap('equirect');
+  if (onDisc() || (mercator() && Math.abs(lat)>85)) changeMap('equirect');
   state.zoom = Math.max(4, state.zoom);
   state.scale = 1.2;
-  state.centerLon = feature.lon;
-  state.centerLat = feature.lat;
-  updatePositionReadout(feature.lon,feature.lat);
+  state.centerLon = lon;
+  state.centerLat = lat;
+  updatePositionReadout(lon,lat);
   clampCenter();
   selectSearchResult(feature);
   render();
@@ -4267,6 +4278,7 @@ function updateManualCount() {
   const button = $('manual-clear');
   const count = state.manualMarks.length;
   const clear = $('manual-clear-right');
+  clear.hidden = !count;
   clear.disabled = button.disabled = !count;
   clear.title = `清除全部手动标记（${count}）`;
   button.title = `清空手动标记（${count}/${MANUAL_LIMIT}） · Shift + 点击添加，拖动文字移动，双击编辑`;
@@ -5133,13 +5145,7 @@ function wire() {
   };
   $('zoom-in').addEventListener('click', () => zoomCommand(1.6, true));
   $('zoom-out').addEventListener('click', () => zoomCommand(1 / 1.6, true));
-  for (const button of zoomButtons) {
-    button.addEventListener('dblclick', zoomToNative);
-    // Keyboard and assistive activations don't generate a double click.
-    button.addEventListener('click', event=>{
-      if (event.detail===0) zoomToNative();
-    });
-  }
+  wireMapToolbar(zoomButtons);
   $('fit').addEventListener('click', fitView);
   if ($('manual-clear')) {
     $('manual-clear').addEventListener('click', clearManualMarks);
