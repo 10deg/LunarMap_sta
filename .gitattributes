@@ -1,6 +1,7 @@
 * text=auto
 kernels/* -text -diff
 *.gz binary
+*.bin binary
 *.png binary
 *.cmd text eol=crlf
 *.command text eol=lf

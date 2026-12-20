@@ -1,6 +1,47 @@
 'use strict';
 
 // Shared by Static, Lite and Pages. Load before map.js, bind after the toolbar mounts.
+// Touch browsers can leave :hover on a button until the next tap, even on hybrid devices.
+function wireMapToolbar(zoomButtons) {
+  for (const button of [$('map-measure'), $('map-scale-toggle'), ...zoomButtons]) {
+    button.addEventListener('pointerenter', event => {
+      button.dataset.pointer = event.pointerType;
+    });
+  }
+  for (const button of zoomButtons) {
+    // Include the level and padding so the entire readout is a touch target.
+    const readout = button.parentElement;
+    let start, previous, touch = false;
+    const distance = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    const cancel = () => { start = previous = null; };
+    readout.addEventListener('pointerdown', event => {
+      touch = event.pointerType === 'touch';
+      if (!touch || !event.isPrimary || button.disabled) return cancel();
+      start = event;
+    });
+    readout.addEventListener('pointercancel', cancel);
+    readout.addEventListener('pointermove', event => {
+      if (start && distance(event, start) > 12) cancel();
+    });
+    readout.addEventListener('pointerup', event => {
+      if (!start || start.pointerId !== event.pointerId || button.disabled ||
+          event.timeStamp - start.timeStamp > 350 || distance(event, start) > 12) return cancel();
+      start = null;
+      if (previous && event.timeStamp - previous.timeStamp <= 350 && distance(event, previous) <= 24) {
+        previous = null;
+        zoomToNative();
+      } else {
+        previous = event;
+      }
+    });
+    // Chromium can also synthesize dblclick for the same two taps. WebKit may emit none.
+    button.addEventListener('dblclick', () => { if (!touch) zoomToNative(); });
+    button.addEventListener('click', event => {
+      if (event.detail === 0 && !event.pointerType) zoomToNative();
+    });
+  }
+}
+
 function wireMeasureButton() {
   // Mouse/pen keep Lite's toggle and Shift-drag. A touch click cycles through
   // line, radius and off, with the same button staying in place on narrow screens.

@@ -26,6 +26,7 @@ def assets():
     yield from (Path('kernels')/name for name in KERNELS)
     yield from (Path('web')/name for name in WEB)
     yield Path('data/catalog.json.gz')
+    yield Path('data/crater_labels_v5_1.bin')
     for name in ('LICENSE','ACKNOWLEDGEMENTS.md','使用说明.txt'):
         yield Path(name)
 
@@ -119,7 +120,7 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument('--zig',default='zig')
     p.add_argument('--cache',type=Path)
-    p.add_argument('--out',type=Path,default=ROOT/'dist/LunarMapStatic-0.4.5-Windows-x64.zip')
+    p.add_argument('--out',type=Path,default=ROOT/'dist/LunarMapStatic-0.4.6-Windows-x64.zip')
     args=p.parse_args()
     dest=args.out.resolve()
     dest.parent.mkdir(parents=True,exist_ok=True)

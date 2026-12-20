@@ -1,8 +1,11 @@
 """LunarMap Static: local gazetteer queries and observer geometry."""
 import gzip
+import hashlib
 import json
 import math
 import re
+import struct
+import zipfile
 import unicodedata
 from typing import Any, Dict, List
 from pathlib import Path
@@ -60,6 +63,19 @@ def _fold_search(text: Any) -> str:
 MIN_ZOOM, MAX_ZOOM = 0, 8
 
 
+def _crater_labels(data):
+    """Sorted V5.1 records: little-endian IAU ID (uint16), lon/lat (int32 microdegrees)."""
+    try:
+        raw = (data/'crater_labels_v5_1.bin').read_bytes()
+    except (OSError, zipfile.BadZipFile):
+        return {}
+    # Pin this release so damaged or mismatched files fall back as a whole.
+    if hashlib.sha256(raw).hexdigest() != "d51a121d8645cea6dd7ca6ed22739f9b34eb969ebe323c1e535dac4ac7ee4df4":
+        return {}
+    return {str(fid): {'lon': lon / 1_000_000, 'lat': lat / 1_000_000}
+            for fid, lon, lat in struct.iter_unpack('<Hii', raw)}
+
+
 def _index_crater_families(features):
     """Group exact catalogue names, independent of language and label settings."""
     groups = {}
@@ -81,7 +97,8 @@ def _index_crater_families(features):
 
 class MapService:
     def __init__(self, root, resources=None):
-        catalog = (resources or Path(root))/'data'/'catalog.json.gz'
+        data = (resources or Path(root))/'data'
+        catalog = data/'catalog.json.gz'
         with catalog.open('rb') as raw, gzip.open(raw, 'rt', encoding='utf8') as f:
             catalogue = json.load(f)
         self.layers = catalogue['layers']
@@ -91,6 +108,10 @@ class MapService:
         self.layers['feature_classes'] = [key for key in self.layers['feature_classes']
                                           if key not in _HIDDEN_FEATURE_CLASSES]
         self.full = [row for row in catalogue['features'] if row['class'] not in _HIDDEN_FEATURE_CLASSES]
+        labels = _crater_labels(data)
+        for row in self.full:
+            if row['class'] == 'crater' and row['feature_id'] in labels:
+                row['label_center'] = labels[row['feature_id']]
         self.crater_families = _index_crater_families(self.full)
         self.classes = {layer['id'] for layer in self.layers['layers'] if layer['type']=='features'}
         self.rows = [{k:v for k,v in row.items() if k != 'outline'} for row in self.full]
@@ -134,9 +155,9 @@ class MapService:
             radius_deg = (
                 math.degrees((diameter / 2.0) / 1737.4) if diameter > 0.0 else 0.0
             )
+            centre = row.get("label_center", row)
+            lat, lon = centre["lat"], centre["lon"]
             if radius_deg > 0.0:
-                lat = float(row["lat"])
-                lon = float(row["lon"])
                 if not (south - radius_deg <= lat <= north + radius_deg):
                     continue
                 lon_margin = min(
@@ -145,7 +166,7 @@ class MapService:
                 )
                 if not in_lon(lon, lon_margin):
                     continue
-            elif not (south <= row["lat"] <= north and in_lon(row["lon"])):
+            elif not (south <= lat <= north and in_lon(lon)):
                 continue
             if (row["diameter_km"] < min_diameter
                     and row["class"] not in _POINT_CLASSES

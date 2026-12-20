@@ -1,17 +1,20 @@
 name: Windows portable release
 on:
   push:
-    tags: ['v0.4.4']
+    tags: ['v0.4.6']
   workflow_dispatch:
 permissions:
   contents: read
 env:
-  TAG: v0.4.4
+  TAG: v0.4.6
   MAP_TAG: v0.4.3
-  SUMS: SHA256SUMS-0.4.4.txt
-  STATIC_ZIP: LunarMapStatic-0.4.4-Windows-x64.zip
-  LITE: LunarMapLite-0.4.4-Kernels-Launcher-x64.zip
-  LITE_SHA: a77b70d0aaf573184b13bfdf19ebc1c8603d48fbab7f41b97eb3c072b161aa20
+  SUMS: SHA256SUMS-0.4.6.txt
+  STATIC_ZIP: LunarMapStatic-0.4.6-Windows-x64.zip
+  LITE: LunarMapLite-0.4.6-Kernels-Launcher-x64.zip
+  LITE_BASE_TAG: v0.4.4
+  LITE_BASE: LunarMapLite-0.4.4-Kernels-Launcher-x64.zip
+  LITE_HTML_SHA: 28c2487ba7b0f1d0382028067cb10dabfd7e292fa0dc65c056a9ef9e98919e40
+  LITE_BASE_SHA: a77b70d0aaf573184b13bfdf19ebc1c8603d48fbab7f41b97eb3c072b161aa20
   TIFF: LunarMap-near-64P-from-100m.PYR.TIF
   TIFF_SHA: d8b39094d1f78a9eba246846f364b736dd47aebc31b945c6a1c348c2a65bb612
   PACK: LROC-near-64P-from-100m-Q70.lroc
@@ -30,7 +33,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: refs/tags/v0.4.4
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Check out the verified Lite source
+        uses: actions/checkout@v4
+        with:
+          ref: d2d17c53613131887d7d6f4954e418750418e0d7
+          path: lite-source
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -38,17 +47,27 @@ jobs:
       - name: Build portable Windows x64
         run: |
           python -m pip install ziglang==0.14.1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $zig = python -c "import ziglang,pathlib; print(pathlib.Path(ziglang.__file__).parent/'zig.exe')"
           python -B packaging/windows.py --zig "$zig"
+      - name: Build Lite HTML and Windows x64 launcher
+        working-directory: lite-source/Lite/launcher
+        run: |
+          python -X utf8 ../build.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -X utf8 generate.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $zig = python -c "import ziglang,pathlib; print(pathlib.Path(ziglang.__file__).parent/'zig.exe')"
+          & $zig cc -target x86_64-windows-gnu -municode "-Wl,--subsystem,windows" -Os -s -Wall launcher.c map.rc -lws2_32 -lshell32 -luser32 -lbcrypt -o ../LunarMapLauncher.exe
       - name: Verify portable layout and bundled data
         shell: python
         run: |
-          import hashlib
+          import hashlib, os
           from pathlib import Path
           from zipfile import ZipFile
 
           root = Path("check/LunarMapStatic")
-          with ZipFile("dist/LunarMapStatic-0.4.4-Windows-x64.zip") as package:
+          with ZipFile(Path('dist') / os.environ['STATIC_ZIP']) as package:
               assert len(package.namelist()) == 66
               assert not any(p.lower().endswith(('.atlas','.tif','.tiff','.lroc')) for p in package.namelist())
               package.extractall(root.parent)
@@ -56,50 +75,54 @@ jobs:
           assert hashlib.sha256(z6.read_bytes()).hexdigest() + '  kernels/z6.atlas' in Path('ATLAS-SHA256SUMS').read_text().splitlines()
           with ZipFile(root / "_internal/app.zip") as app:
               assert app.testzip() is None
-              for path in ("web/index.html", "web/map.css", "web/map.js", "web/touch.js", "run.py"):
+              for path in ("web/index.html", "web/map.css", "web/map.js", "web/touch.js", "web/moon-ui.css", "run.py"):
                   assert app.read(path) == Path(path).read_bytes(), path
               for line in Path("SHA256SUMS").read_text().splitlines():
                   expected, path = line.split(maxsplit=1)
                   data = app.read(path) if path.startswith("data/") else (root / path).read_bytes()
                   assert hashlib.sha256(data).hexdigest() == expected, path
-      - name: Check out the Lite ZIP by immutable commit
-        if: github.event_name == 'push'
-        uses: actions/checkout@v4
-        with:
-          ref: 73d108dbe3e92f4dc96de5e232d7bba34765f1a5
-          path: inputs
-          persist-credentials: false
-      - name: Fetch published Lite ZIP for manual verification
-        if: github.event_name == 'workflow_dispatch'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release download $env:TAG -p $env:LITE -D inputs
-      - name: Download the existing 64P TIFFs for the import tests
+      - name: Fetch the previous basemaps and the two 64P import fixtures
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release download $env:MAP_TAG -p $env:TIFF -p $env:FAR_TIFF -D inputs
-      - name: Verify Lite, both 64P formats and README links
+        run: |
+          gh release download $env:LITE_BASE_TAG -p $env:LITE_BASE -D inputs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          gh release download $env:MAP_TAG -p $env:TIFF -p $env:FAR_TIFF -D inputs
+      - name: Package Lite and verify both 64P formats and README links
         shell: python
         run: |
           import hashlib, os, shutil, zipfile
           from pathlib import Path
 
           dist = Path("dist")
-          def verify(key):
-              path = dist / os.environ[key]
+          source = Path("lite-source")
+          def verify(key, folder=dist):
+              path = folder / os.environ[key]
               assert hashlib.sha256(path.read_bytes()).hexdigest() == os.environ[key + "_SHA"], key
               return path
 
-          for key in ("TIFF", "FAR_TIFF", "LITE"):
+          for key in ("TIFF", "FAR_TIFF"):
               shutil.copyfile(Path("inputs") / os.environ[key], dist / os.environ[key])
               verify(key)
-          with zipfile.ZipFile(verify("LITE")) as z:
-              assert sorted(z.namelist()) == sorted([
-                  "LunarMapLauncher.exe", "LunarMapLite.html", "kernels/SLDEM-500m-Q80.lmap",
-                  "kernels/LROC-near-64P-Q70.lroc", "kernels/LROC-far-64P-Q70.lroc"])
+          for name in ("data/catalog.json.gz", "data/crater_labels_v5_1.bin"):
+              assert (source / name).read_bytes() == Path(name).read_bytes(), name
+          html = (source / "Lite/LunarMapLite.html").read_bytes()
+          assert hashlib.sha256(html).hexdigest() == os.environ["LITE_HTML_SHA"]
+          assert b"LunarMap Lite 0.4.6" in html
+          maps = ["kernels/SLDEM-500m-Q80.lmap", "kernels/LROC-near-64P-Q70.lroc",
+                  "kernels/LROC-far-64P-Q70.lroc"]
+          programs = ["LunarMapLite.html", "LunarMapLauncher.exe"]
+          archive = dist / os.environ["LITE"]
+          with zipfile.ZipFile(verify("LITE_BASE", Path("inputs"))) as base, \
+               zipfile.ZipFile(archive, "x", zipfile.ZIP_DEFLATED) as package:
+              for name in programs:
+                  package.write(source / "Lite" / name, name)
+              for name in maps:
+                  package.writestr(name, base.read(name))
+          with zipfile.ZipFile(archive) as z:
+              assert sorted(z.namelist()) == sorted(programs + maps)
               assert z.testzip() is None
-              assert "LunarMap Lite 0.4.4" in z.read("LunarMapLite.html").decode()
               z.extractall("check/Lite")
           for side, key in (("near", "PACK"), ("far", "FAR_PACK")):
               pack = dist / os.environ[key]
@@ -109,8 +132,15 @@ jobs:
           for key in ("STATIC_ZIP", "LITE", "SUMS", "TIFF", "FAR_TIFF", "PACK", "FAR_PACK"):
               tag = os.environ["TAG" if key in ("STATIC_ZIP", "LITE", "SUMS") else "MAP_TAG"]
               assert f"releases/download/{tag}/" + os.environ[key] in readme, key
+          lite_readme = (source / "README.md").read_text(encoding="utf-8")
+          for key in ("LITE", "SUMS"):
+              assert f"releases/download/{os.environ['TAG']}/" + os.environ[key] in lite_readme, key
       - name: Smoke-test Windows x64 executable
         run: |
+          foreach ($file in 'check/LunarMapStatic/LunarMapStatic.exe','check/Lite/LunarMapLauncher.exe') {
+            $version = (Get-Item $file).VersionInfo
+            if ((($version.ProductMajorPart,$version.ProductMinorPart,$version.ProductBuildPart,$version.ProductPrivatePart) -join '.') -ne '0.4.6.0') { throw "Unexpected version in $file" }
+          }
           $app = Start-Process -FilePath "$PWD/check/LunarMapStatic/LunarMapStatic.exe" -ArgumentList '--no-browser','--port','18794' -PassThru
           try {
             for ($i=0; $i -lt 45; $i++) {
@@ -120,14 +150,16 @@ jobs:
                 break
               } catch { Start-Sleep 1 }
             }
-            if ($health.version -ne '0.4.4' -or $health.feature_count -ne 10561 -or ($health.levels -join ',') -ne '0,1,2,3,4,5' -or $health.size[0] -ne 16384 -or $health.size[1] -ne 8192 -or $health.plates.Count) { throw 'Unexpected health check' }
+            if ($health.version -ne '0.4.6' -or $health.feature_count -ne 10561 -or ($health.levels -join ',') -ne '0,1,2,3,4,5' -or $health.size[0] -ne 16384 -or $health.size[1] -ne 8192 -or $health.plates.Count) { throw 'Unexpected health check' }
             if ($health.wac.Count -ne 8 -or $health.wac.code -notcontains '100M' -or $health.wac.code -notcontains '004P') { throw 'Unexpected LROC catalogue' }
             $layers = Invoke-RestMethod http://127.0.0.1:18794/api/map/layers
             if ($layers.feature_classes -contains 'libration') { throw 'Unexpected libration targets' }
             $page = Invoke-WebRequest http://127.0.0.1:18794/
-            if ($page.Content -notmatch 'id="map-version">0\.4\.4<') { throw 'Unexpected packaged page' }
+            if ($page.Content -notmatch 'id="map-version">0\.4\.6<') { throw 'Unexpected packaged page' }
             $touch = Invoke-RestMethod 'http://127.0.0.1:18794/static/touch.js'
             if ($touch -notmatch 'wireMeasureButton') { throw 'Missing touch controls' }
+            $zi = (Invoke-RestMethod 'http://127.0.0.1:18794/api/map/search?q=Zi%20Wei').results[0]
+            if ($zi.label_center.lon -ne -19.52386 -or $zi.label_center.lat -ne 44.12145 -or $zi.lat -ne 44.12) { throw 'Crater calibration check failed' }
             $hits = Invoke-RestMethod 'http://127.0.0.1:18794/api/map/search?q=Copernicus'
             $id = $hits.results[0].family_id
             $family = Invoke-RestMethod "http://127.0.0.1:18794/api/map/crater-family?id=$id"
@@ -156,7 +188,7 @@ jobs:
               if ($launcher.MainWindowHandle -ne 0) { break }
               Start-Sleep 1
             }
-            if ($launcher.HasExited -or $launcher.MainWindowTitle -ne 'LunarMap Lite 0.4.4') { throw 'Missing Lite window' }
+            if ($launcher.HasExited -or $launcher.MainWindowTitle -ne 'LunarMap Lite 0.4.6') { throw 'Missing Lite window' }
             if (!$launcher.CloseMainWindow() -or !$launcher.WaitForExit(10000)) { throw 'Lite did not close' }
           } finally {
             if (!$launcher.HasExited) { Stop-Process -Id $launcher.Id }
@@ -174,21 +206,23 @@ jobs:
           files=("$LITE" "$STATIC_ZIP")
           sha256sum "${files[@]}" > "$SUMS"
           cat > ../notes.md <<'END'
-          ## LunarMap Static 与 Lite 0.4.4
+          ## LunarMap Static 与 Lite 0.4.6
 
-          - **触屏操作**　单指拖动平移，双指缩放和平移。轻点地貌高亮，再点、双击或长按查看详情。测量按钮依次切换直线、圆规和关闭。手机竖屏时，测量与缩放工具单独显示一行。
-          - **地貌搜索**　点选搜索结果后，即使缩放倍率小、标注稀疏、名称避让或分类关闭，也会临时显示目标名称。取消选择或改选后恢复原设置。
-          - **底图亮度**　月球正面默认 120%，背面和全月图默认 100%。本次打开期间分别记住亮度。触屏轻点「复位」，鼠标双击滑条。
+          - **环形坑标注与轮廓**　Static、Lite 和[在线版](https://10deg.github.io/LunarMap_sta/) 共用 V5.1 校准数据。搜索、点选、标注和圆形轮廓使用同一显示中心。地貌资料和复制的坐标仍使用 IAU 原始值。
+          - **触屏缩放**　双击倍率读数可按底图原始像素查看当前区域。全月图的层级数字也支持双击。
+          - **工具栏**　关闭测量或标尺后，按钮不再保留悬停底色。「清除标记点」仅在有手动标记时显示。在线版的触屏退出全屏按钮改用 44 × 44 像素图标。
+          - **程序图标**　两个 Windows 启动器均使用带地照的盈凸月图标。
+
           - **Static · Windows x64**　完整解压后运行 `LunarMapStatic.exe`。内置星历和全月图。按需下载[正面 TIFF](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.3/LunarMap-near-64P-from-100m.PYR.TIF)和[月背 TIFF](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.3/LunarMap-far-64P-from-100m.PYR.TIF)，放入 `kernels` 后重新扫描。
           - **Lite · 跨平台**　内置正背面 64P 修正版和全月图。完整解压后打开 `LunarMapLite.html` 并选择 `kernels`，或在 Windows x64 运行 `LunarMapLauncher.exe` 自动加载。
 
-          正背面底图沿用 [v0.4.3](https://github.com/10deg/LunarMap_sta/releases/tag/v0.4.3) 的修正版，已有图包可以继续使用。Windows 程序未签名。详见[下载与启动](https://github.com/10deg/LunarMap_sta/blob/v0.4.4/README.md#下载与启动)，也可直接打开 [LunarMap 在线版](https://10deg.github.io/LunarMap_sta/)。
+          正背面底图沿用 [v0.4.3](https://github.com/10deg/LunarMap_sta/releases/tag/v0.4.3) 的修正版，已有图包可以继续使用。Windows 程序未签名。详见[下载与启动](https://github.com/10deg/LunarMap_sta/blob/v0.4.6/README.md#下载与启动)，也可直接打开 [LunarMap 在线版](https://10deg.github.io/LunarMap_sta/)。
 
           ### SHA-256
 
           END
           sed 's/^/    /' "$SUMS" >> ../notes.md
-          gh release create "$TAG" "${files[@]}" "$SUMS" --verify-tag --latest --title "LunarMap Static & Lite 0.4.4" --notes-file ../notes.md
+          gh release create "$TAG" "${files[@]}" "$SUMS" --verify-tag --latest --title "LunarMap Static & Lite 0.4.6" --notes-file ../notes.md
           gh release download "$TAG" --dir ../verify
           sha256sum "$SUMS" > ../manifest.sha256
           (cd ../verify && sha256sum -c ../manifest.sha256)
