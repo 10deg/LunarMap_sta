@@ -160,7 +160,6 @@ function wireMapTouch() {
       return;
     }
     if ($('scale-close')) $('scale-close').hidden = true;
-    hideTooltip();
     dismissSearch();
     if (document.activeElement === $('search-input')) $('search-input').blur();
     start = point;
