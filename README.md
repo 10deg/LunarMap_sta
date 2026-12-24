@@ -4,11 +4,9 @@ LunarMap Lite 是无需安装的离线月面地图，支持地貌搜索、标注
 
 本分支维护 Lite 网页和 Windows 启动器源码。已有的三份底图可以继续使用。
 
-[下载 v0.4.6 离线包](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.6/LunarMapLite-0.4.6-Kernels-Launcher-x64.zip) · [发布说明](https://github.com/10deg/LunarMap_sta/releases/tag/v0.4.6) · [SHA-256 校验清单](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.6/SHA256SUMS-0.4.6.txt)
+[下载 v0.4.7 离线包](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.7/LunarMapLite-0.4.7-Kernels-Launcher-x64.zip) · [发布说明](https://github.com/10deg/LunarMap_sta/releases/tag/v0.4.7) · [SHA-256 校验清单](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.7/SHA256SUMS-0.4.7.txt)
 
-## 0.4.7 源码更新
-
-当前下载包为 v0.4.6。要使用下列功能，请按[本地运行](#本地运行)构建 0.4.7 页面，沿用原有底图。
+## 0.4.7 更新
 
 - **地貌标签**　把观测目标加入「观测计划」，或为不同月相建立标签组。可同时高亮多个组，也可只看带标签的地貌。支持拖动排序和用 JSON 在不同版本间合并或覆盖标签。
 - **地貌标注**　调整标注密度时优先保留主要地貌。平移和缩放时，名称尽量沿用原来的位置，画面边缘只露出部分轮廓的地貌也更容易辨认。
@@ -31,7 +29,7 @@ LunarMap Lite 是无需安装的离线月面地图，支持地貌搜索、标注
 ## 本地运行
 
 1. 在仓库根目录运行 `python3 Lite/build.py`，使用 Python 3 标准库生成 `Lite/LunarMapLite.html`。
-2. 首次检出时，从 [v0.4.6 离线包](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.6/LunarMapLite-0.4.6-Kernels-Launcher-x64.zip) 提取 `kernels/` 到 `Lite/kernels/`。保留本地构建的 HTML。
+2. 首次检出时，从 [v0.4.7 离线包](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.7/LunarMapLite-0.4.7-Kernels-Launcher-x64.zip) 提取 `kernels/` 到 `Lite/kernels/`。保留本地构建的 HTML。
 3. 打开 `Lite/LunarMapLite.html` 并选择 `Lite/kernels/`，或按[构建说明](Lite/BUILD.md)编译并运行 Windows x64 启动器。
 
 ## 维护
