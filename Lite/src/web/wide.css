@@ -249,7 +249,7 @@ html.large-ui {
   .map-window-head h2 {font-size:var(--ui-title)}
   .map-window-body, .map-window-body :is(button,select,input,output),
   #map-display .field > span, #map-display .facts, #map-window-info .selection-info .facts,
-  #map-window-info .selection-info .class,.search-result,.map-tooltip {font-size:var(--ui-body)}
+  #map-window-info .selection-info .class,.search-result {font-size:var(--ui-body)}
   #map-window-info .selection-info h3 {font-size:18px}
   .wide-panel .map-window-body button {min-height:30px}
   .map-annotation-home,.annotation-pane {width:min(328px,100cqi)}
@@ -331,7 +331,6 @@ html.large-ui {
 }
 #folder-dialog::backdrop {background:rgba(3,7,12,.82);backdrop-filter:blur(4px)}
 #folder-dialog .folder-brand {display:flex;gap:13px;align-items:center;justify-content:center;margin:0 0 22px}
-#folder-dialog .folder-brand img {border-radius:50%;border:1px solid #52637c}
 #folder-name {margin:0;font-size:21px;letter-spacing:-.35px;font-weight:600}
 #folder-dialog button {font-size:14px;min-height:34px;padding:5px 10px}
 #folder-dialog #folder-pick,#folder-open {
