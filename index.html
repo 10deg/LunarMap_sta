@@ -54,7 +54,7 @@ LunarMap 的正面 64P 修正版（自 v0.4.2 起）和月背 64P 修正版（�
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>月面地图 · LunarMap Lite 0.4.6 · Pages</title>
+<title>月面地图 · LunarMap Lite 0.4.7 · Pages</title>
 <link rel="icon" type="image/png" href="./lite.png">
 <style>:root {
   --text: var(--ink);
@@ -1168,21 +1168,6 @@ body.map-fullscreen .map-shell {
   pointer-events: none;
 }
 
-.map-tooltip {
-  position: absolute;
-  max-width: 260px;
-  padding: 6px 9px;
-  background: rgba(8, 11, 16, .94);
-  border: 1px solid #3a475c;
-  border-radius: 6px;
-  box-shadow: var(--shadow);
-  pointer-events: none;
-  z-index: 8;
-  font-size: 12px;
-}
-.map-tooltip b { color: var(--accent); font-weight: 550; }
-.map-tooltip small { display: block; color: var(--muted); margin-top: 2px; }
-
 .map-readouts {
   position: absolute;
   right: var(--map-inset);
@@ -1531,6 +1516,201 @@ html[data-ui] .brand .map-version { font-size: 11px; }
 .mark-heading button { flex: none; white-space: nowrap; padding: 3px 9px; }
 #manual-clear-right { grid-column: 1 / -1; order: 1; }
 #manual-clear-right:not(:disabled):hover { color: #ffb6a7; border-color: #ba7567; }
+
+/* Feature tags: map toolbar, selection and management panel. */
+#tag-editor {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;margin:9px 0}
+#tag-editor input {width:100%;min-width:0;padding-left:7px}
+#tag-editor button,#tag-editor input {min-height:29px;font-size:12px}
+#tag-editor button {padding:3px 8px}
+#tag-editor .pills {display:flex;flex-wrap:wrap;gap:4px;grid-column:1/-1}
+#tag-editor .pills:empty {display:none}
+#tag-editor .pills button,#tag-add {color:#ffd98b;background:#302719;border:1px solid #806435;border-radius:5px}
+#tag-editor .pills button {overflow-wrap:anywhere;max-width:100%;white-space:normal;text-align:left}
+html[data-ui] #map-header .map-label-bar #map-label-options-toggle {
+  border:1px solid var(--accent);
+}
+html[data-ui] #map-header .map-label-bar #labels-toggle[aria-pressed=true] {
+  border-color:var(--gold);
+}
+#tag-tools {display:flex;align-items:stretch;flex:none;gap:0;min-width:0}
+html[data-ui] #map-header #tag-tools button {
+  width:var(--bar-control);min-width:0;padding:0;margin:0;
+}
+html[data-ui] #map-header #tag-tools #tag-visible {border-radius:var(--ui-radius) 0 0 var(--ui-radius)}
+html[data-ui] #map-header #tag-tools #tag-visible[aria-pressed=true] {
+  color:var(--gold);background:var(--gold-surface);border-color:var(--gold);
+}
+html[data-ui] #map-header #tag-tools #tag-open {
+  border-radius:0 var(--ui-radius) var(--ui-radius) 0;border-left:0;
+}
+#tag-open::before {
+  width:5px;height:5px;border:solid currentColor;border-width:0 1px 1px 0;
+  transform:translateY(-1px) rotate(45deg);
+}
+#tag-open[aria-expanded=true]::before {transform:translateY(1px) rotate(225deg)}
+#tag-panel {
+  position:fixed;z-index:1000;width:min(326px,calc(100vw - 16px));pointer-events:auto;
+  border-color:var(--line-strong);box-shadow:var(--ui-shadow);font-size:var(--ui-body);
+}
+#tag-panel[hidden] {display:none}
+#tag-panel .map-window-head {cursor:default}
+#tag-panel .map-window-body {display:flex;flex-direction:column;gap:7px;overscroll-behavior:contain}
+#tag-panel .map-window-body>* {flex-shrink:0}
+#tag-panel .tg-options,#tag-panel .tg-line {
+  display:flex;align-items:center;justify-content:space-between;gap:6px
+}
+#tag-panel .tg-options {flex-wrap:wrap}
+#tag-panel label {display:flex;align-items:center;gap:6px;min-height:25px;overflow-wrap:anywhere;cursor:pointer}
+#tag-panel input[type=checkbox] {flex:none;margin:0;width:14px;height:14px}
+#tag-filters {display:grid;max-height:28dvh;overflow:auto}
+#tag-panel .tg-line {padding:4px 0;border-top:1px solid var(--line-soft)}
+#tag-panel .tg-line select {width:102px;height:26px;flex:none;padding:0 5px;font:inherit;border:1px solid var(--line)}
+#tag-list {max-height:25dvh;overflow:auto;display:grid;gap:4px}
+#tag-list:empty {display:none}
+#tag-list button {
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px;
+  padding:5px 7px;text-align:left;white-space:normal;overflow-wrap:anywhere;
+}
+#tag-list small {color:var(--gold);font-size:var(--ui-small)}
+#tag-count {color:var(--muted);font-size:var(--ui-small);padding-top:6px;border-top:1px solid var(--line)}
+html[data-ui] #map-header #tag-tools #tag-visible[data-mode=only] {
+  background:var(--gold-surface);border-color:var(--gold);color:var(--gold);
+}
+#tag-visible[data-mode=only] svg {fill:currentColor;fill-rule:evenodd}
+#tag-panel .tg-options {justify-content:flex-start;gap:5px}
+#tag-panel .tg-options button {padding:4px 8px;min-height:26px;font-size:var(--ui-body)}
+#tag-manage {margin-left:auto}
+#tag-panel #tag-member-manage:enabled {color:var(--ink)}
+#tag-panel .map-window-actions :is(#tag-save,#tag-import) {
+  width:auto;height:23px;min-height:23px;padding:1px 6px;font-size:var(--ui-small);
+  border:1px solid var(--line);border-radius:4px;color:var(--accent-ink);
+  background:var(--panel-2);display:inline-flex;gap:3px;align-items:center;
+}
+#tag-save svg,#tag-import svg {width:13px;height:13px}
+#tag-panel .tg-order {display:flex;gap:3px;align-items:center}
+#tag-panel .tg-order button {flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:26px;padding:0 3px}
+#tag-panel .tg-order svg {width:15px;height:15px}
+#tag-panel .tg-order button:disabled {opacity:.38}
+#tag-panel .tg-delete:enabled:hover,#tag-panel .tg-warn {color:#ffb1a3;border-color:#945747}
+#tag-panel .tg-pick {flex:1;min-width:0;background:transparent;border-color:transparent;text-align:left;padding:4px 5px;overflow-wrap:anywhere}
+#tag-panel .tg-form {display:flex;align-items:center;gap:5px;padding:4px 0}
+#tag-panel .tg-form input {width:0;min-width:0;flex:1;height:28px;padding:3px 6px;border:1px solid var(--line)}
+#tag-panel .tg-form span {flex:1;overflow-wrap:anywhere}
+#tag-panel .tg-form button {padding:4px 6px;flex:none}
+#tag-panel .tg-form[hidden] {display:none}
+#tag-panel .tg-members {display:flex;justify-content:space-between;align-items:center;gap:6px;overflow-wrap:anywhere}
+#tag-panel .tg-members button {flex:none}
+#tag-panel #tag-list .tg-member {display:flex;align-items:center;gap:5px}
+#tag-panel #tag-list .tg-locate {flex:1;min-width:0;overflow-wrap:anywhere}
+#tag-panel .tg-order button:focus-visible {outline:1px solid var(--accent)}
+#tag-panel #tag-save:disabled {color:var(--faint);opacity:.65}
+@media(pointer:coarse){
+  #tag-panel .tg-order button {min-width:31px}
+  #tag-panel .tg-form input {height:34px;font-size:16px}
+  #tag-panel .map-window-actions :is(#tag-save,#tag-import) {min-height:30px}
+}
+
+#tag-panel button:disabled {color:var(--faint)}
+@container (max-width: 430px) {
+  html[data-ui] #map-header #tag-tools #tag-open {width:19px}
+  html[data-ui] #map-header .header-actions #fit {width:var(--bar-control);padding:0}
+  #map-header #fit span {display:none}
+  #map-header #fit svg {display:block}
+}
+@media(pointer:coarse){
+  #tag-visible svg {width:20px;height:20px}
+  #tag-panel .map-window-body :is(button,select,label){min-height:34px}
+  #tag-panel input[type=checkbox] {width:16px;height:16px}
+}
+@media(pointer:coarse) and (orientation:portrait) and (max-width:760px) {
+  html[data-ui] #map-header .header-actions:has(#tag-tools) {
+    grid-template-columns:minmax(0,1fr) minmax(0,2fr) repeat(2,minmax(0,1fr)) auto repeat(4,minmax(0,1fr));
+    gap:clamp(1px,2vw - 5px,4px)
+  }
+  html[data-ui] #map-header .header-actions:has(#measure-options) {
+    grid-template-columns:minmax(0,1fr) minmax(0,.78fr) minmax(0,1.78fr) repeat(2,minmax(0,1fr)) auto repeat(4,minmax(0,1fr));
+    --tool-gap:clamp(1px,2vw - 5px,4px)
+  }
+  html[data-ui] #map-header #tag-tools #tag-visible {width:50%}
+  html[data-ui] #map-header #tag-tools #tag-open {width:50%}
+  html[data-ui] #map-header .header-actions #zoom-factor {min-width:30px}
+  html[data-ui] #map-header .header-actions #zoom-label {min-width:5ch;font-size:clamp(10px,3vw,13px)}
+}
+@container (max-width:760px) {
+  html[data-ui] #map-header:has(#measure-options) .header-actions #fit {width:var(--bar-control);padding:0}
+  #map-header:has(#measure-options) #fit span {display:none}
+  #map-header:has(#measure-options) #fit svg {display:block}
+}
+@container (min-width:611px) and (max-width:720px) {
+  #map-header:has(#measure-options) #labels-toggle svg {display:none}
+  html[data-ui] #map-header:has(#measure-options) #tag-tools #tag-open {width:23px}
+  #map-header:has(#measure-options) .header-actions {gap:2px}
+  html[data-ui] #map-header .header-actions #measure-options {margin-left:-2px}
+}
+@container (min-width:1001px) and (max-width:1140px) {
+  html[data-ui] #map-header:has(.wide-sources) .brand h1 {display:none}
+}
+@media(pointer:coarse) and (orientation:landscape) and (min-width:960px) and (max-width:1050px) {
+  html[data-ui] #map-header:has(.wide-sources) #labels-toggle svg {display:none}
+  html[data-ui] #map-header:has(.wide-sources) #tag-tools #tag-open {width:28px}
+  html[data-ui] #map-header:has(.wide-sources) .map-navigation {--bar-control:35px}
+}
+#tag-layer {position:absolute;inset:0;overflow:hidden;pointer-events:none}
+#tag-layer i {position:absolute;width:23px;height:23px;transform:translate(-50%,-50%)}
+#tag-layer svg {width:100%;height:100%;position:absolute;left:0;top:0;overflow:visible}
+#tag-layer svg:not(:first-child){width:14px;height:14px;top:-10px}
+@media(pointer:coarse){#tag-editor input{font-size:16px}#tag-editor button,#tag-editor input{min-height:36px}}
+#tag-editor [hidden],#tag-panel [hidden],#tag-io[hidden] {display:none!important}
+#tag-editor :is(select,input[type=text]) {min-width:0;width:100%;height:29px;font-size:var(--ui-body);padding:0 6px;border:1px solid var(--line-strong);color:var(--ink);background-color:var(--field-bg)}
+#tag-editor select {text-overflow:ellipsis}
+#tag-editor button {min-width:0;align-self:stretch}
+#tag-editor .pills button {display:inline-flex;align-items:center;gap:6px;color:var(--ink);background:var(--panel-2);border-color:var(--line)}
+#tag-editor .pills button::before {content:'';flex:none;width:8px;height:8px;border-radius:50%;background:var(--tag-color);box-shadow:0 0 0 1px #ffffff42}
+#tag-editor:has(#tag-draft:not([hidden])) {grid-template-columns:minmax(0,1fr) auto auto}
+#tag-editor #tag-draft-cancel {grid-column:3;grid-row:1}
+#tag-panel .tg-line label {min-width:0;flex:1}
+#tag-panel .tg-line input[type=color] {flex:none;width:28px;height:26px;padding:3px;border:1px solid var(--line-strong);border-radius:4px;background:var(--field-bg);cursor:pointer}
+#tag-panel input[type=color]::-webkit-color-swatch-wrapper {padding:0}
+#tag-panel input[type=color]::-webkit-color-swatch {border:0;border-radius:2px}
+#tag-panel .reading-tags>:not(#tag-io) {display:none}
+#tag-io {display:grid;gap:9px;overflow-wrap:anywhere;font-size:var(--ui-body)}
+#tag-io>div:first-child {color:var(--accent-ink)}
+#tag-io select {min-width:0;width:100%;height:30px}
+#tag-io .tg-options {justify-content:flex-end}
+#tag-panel .map-window-actions {gap:4px}
+@media(pointer:coarse){
+  #tag-editor :is(select,input[type=text]) {height:36px;font-size:15px}
+  #tag-panel .tg-line input[type=color] {width:34px;height:34px}
+}
+#tag-panel .tg-controls {display:flex;align-items:center;gap:6px;min-width:0}
+#tag-panel .tg-controls select {height:28px;max-width:100%;min-width:0;flex:1;padding:2px 6px;font-size:var(--ui-body);border:1px solid var(--line)}
+#tag-panel :is(.tg-controls,.tg-members) button {flex:none;font-size:var(--ui-body);padding:4px 8px;min-height:26px}
+#tag-panel .tg-options button {white-space:nowrap}
+#tag-panel :is(#tag-done,#tag-member-done) {width:auto;height:auto;min-height:26px;padding:3px 10px;font:inherit;font-size:var(--ui-body);color:var(--accent-ink);background:var(--accent-surface);border:1px solid var(--accent-line);border-radius:4px}
+#tag-panel :is(#tag-done,#tag-member-done):hover {border-color:var(--accent)}
+#tag-panel .tg-options strong {margin-right:auto}
+#tag-panel :is(.tg-options,#tag-count) strong {color:var(--ink);font-size:var(--ui-body)}
+#tag-panel #tag-list.tg-reorder {max-height:30dvh}
+#tag-panel .tg-controls .tg-reset {display:flex;align-items:center;gap:4px}
+#tag-panel .tg-controls .tg-reset svg {width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+#tag-panel .tg-reorder {position:relative;max-height:28dvh;overflow-y:auto;overscroll-behavior:contain}
+#tag-panel .tg-reorder .tg-row {position:relative;display:flex;align-items:center;gap:5px;min-width:0;user-select:none;cursor:grab;box-sizing:border-box}
+#tag-panel .tg-reorder .tg-row .tg-pick {padding:3px 1px;cursor:inherit;min-width:0;color:var(--ink);font-weight:400}
+#tag-panel .tg-reorder .tg-row .tg-locate {cursor:inherit}
+#tag-panel .tg-grab,#tag-panel #tag-list .tg-grab {display:inline-flex;flex:none;align-items:center;justify-content:center;cursor:grab;touch-action:none;width:24px;padding:0;min-height:26px;color:var(--muted);background:none;border-color:transparent}
+#tag-panel .tg-grab:enabled:hover,#tag-panel #tag-list .tg-grab:enabled:hover {color:var(--accent);background:var(--panel-hover)}
+#tag-panel .tg-reorder .tg-moving {z-index:2;background:var(--panel-head);box-shadow:0 0 0 1px var(--gold-line),var(--ui-shadow);cursor:grabbing;border-radius:4px}
+#tag-panel .tg-reorder .tg-moving * {cursor:grabbing}
+#tag-panel #tag-list.tg-reorder .tg-member {padding:3px 0}
+#tag-panel .tg-reorder .tg-name {display:flex;align-items:center;gap:7px;min-width:0;flex:1}
+#tag-panel .tg-name::before {content:'';flex:none;width:9px;height:9px;background:var(--tag-color);border-radius:50%;box-shadow:inset 0 0 0 1px #ffffff38}
+#tag-panel .tg-reorder:empty {display:none}
+#tag-panel .tg-controls #tag-scope {flex:1;min-width:0;text-overflow:ellipsis}
+@media(pointer:coarse){
+  #tag-panel :is(#tag-done,#tag-member-done),#tag-panel .tg-controls select,#tag-panel .tg-options button,#tag-panel .tg-controls button,#tag-panel .tg-members button {min-height:34px}
+  #tag-panel .tg-grab,#tag-panel #tag-list .tg-grab {min-height:36px;width:32px}
+}
+@media(max-width:350px){#tag-panel .tg-options button {padding-inline:5px}}
 </style>
 <style>/* Interface only. Surface imagery, legends and feature colours belong to the views. */
 html[data-ui] {
@@ -2013,7 +2193,7 @@ html.large-ui {
   .map-window-head h2 {font-size:var(--ui-title)}
   .map-window-body, .map-window-body :is(button,select,input,output),
   #map-display .field > span, #map-display .facts, #map-window-info .selection-info .facts,
-  #map-window-info .selection-info .class,.search-result,.map-tooltip {font-size:var(--ui-body)}
+  #map-window-info .selection-info .class,.search-result {font-size:var(--ui-body)}
   #map-window-info .selection-info h3 {font-size:18px}
   .wide-panel .map-window-body button {min-height:30px}
   .map-annotation-home,.annotation-pane {width:min(328px,100cqi)}
@@ -2095,7 +2275,6 @@ html.large-ui {
 }
 #folder-dialog::backdrop {background:rgba(3,7,12,.82);backdrop-filter:blur(4px)}
 #folder-dialog .folder-brand {display:flex;gap:13px;align-items:center;justify-content:center;margin:0 0 22px}
-#folder-dialog .folder-brand img {border-radius:50%;border:1px solid #52637c}
 #folder-name {margin:0;font-size:21px;letter-spacing:-.35px;font-weight:600}
 #folder-dialog button {font-size:14px;min-height:34px;padding:5px 10px}
 #folder-dialog #folder-pick,#folder-open {
@@ -2241,12 +2420,12 @@ html.large-ui {
 <main class="map-shell" id="map-shell">
   <aside class="map-sidebar map-sidebar-left" id="map-left" aria-label="左栏">
     <a class="brand moon-bar" href="https://github.com/10deg/LunarMap_sta" target="_blank" rel="noopener noreferrer"
-       aria-label="LunarMap Lite · 在新标签页打开 GitHub 项目" title="在新标签页打开 GitHub 项目 · LunarMap Lite 0.4.6">
+       aria-label="LunarMap Lite · 在新标签页打开 GitHub 项目" title="在新标签页打开 GitHub 项目 · LunarMap Lite 0.4.7">
       <img class="moon-mark" alt="">
       <script>document.currentScript.previousElementSibling.src = document.querySelector('link[rel=icon]').href</script>
       <h1>LunarMap Lite</h1>
     </a>
-    <span class="map-version" id="map-version">0.4.6</span>
+    <span class="map-version" id="map-version">0.4.7</span>
     <button class="map-icon-button ghost" type="button" id="map-layout-reset" title="恢复默认工作区布局" aria-label="恢复默认工作区布局">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM8 5v14m8-14v14"/></svg>
     </button>
@@ -2520,7 +2699,6 @@ html.large-ui {
   <section class="map-stage" id="map-stage" tabindex="-1" aria-label="月面地图">
     <canvas id="map-canvas"></canvas>
     <div class="map-loading" id="map-loading" hidden>加载中…</div>
-    <div class="map-tooltip" id="map-tooltip" hidden></div>
     <div class="map-scale-widget scale-bar" id="scale-bar" title="拖动标尺移动">
       <span id="scale-label"></span>
       <i id="scale-rule"></i>
@@ -3314,7 +3492,6 @@ function wireMapTouch() {
       return;
     }
     if ($('scale-close')) $('scale-close').hidden = true;
-    hideTooltip();
     dismissSearch();
     if (document.activeElement === $('search-input')) $('search-input').blur();
     start = point;
@@ -3622,12 +3799,12 @@ const state = {
   featureSeq: 0,
   featureTimer: null,
   selected: null,
+  featureMetaOpen: false,
   searchTarget: null,
   family: null,
   textDrag: null,
   labelShift: {},
   textTracks: {},
-  hover: null,
   language: 'zh',
   autoDensity: true,
   density: {},
@@ -3927,6 +4104,7 @@ function render(reuseLabels = false) {
   paintFeatureLayer(reuseLabels);
   updateFeatureCount();
   drawManualMarks();
+  featureTags.paint();
   if (!state.fullscreen) drawMapMeasure();
   drawScaleBar();
   const level = onDisc() ? '' : `z${state.zoom} · `;
@@ -4494,7 +4672,6 @@ function changeMap(mode) {
   labelView=null;
   labelPlacements=null;
   state.pointer=null;
-  hideTooltip();
   clampCenter();
   updatePositionReadout(state.centerLon,state.centerLat);
   flushRender();
@@ -5143,7 +5320,11 @@ function autoLabelDensity() {
   const world = worldSize();
   const area = onDisc() ? Math.min(state.width*state.height,Math.PI*discRadius()**2)
     : Math.min(world.w*state.scale,state.width)*Math.min(2*ordinate(latLimit())*ppd(),state.height);
-  const percent = clamp(Math.round(area / 65 / Math.max(1, state.features.length)), 1, 100);
+  // Calibrate 15% to 40 labels on a 560 CSS px disc. A catalogue
+  // response must not change density just because it contains more rows.
+  const percent = state.features.some(feature => feature.name_en)
+    ? clamp(Math.round(15 * Math.min(state.width, state.height) / 560 * 9 / labelFontPx()), 6, 24)
+    : clamp(Math.round(area / 65 / Math.max(1, state.features.length)), 1, 100);
   for (const layer of state.layers?.layers || []) {
     if (layer.type === 'features') state.density[layer.id] = percent / 100;
   }
@@ -5193,7 +5374,7 @@ async function refreshFeatures() {
   const seq = ++state.featureSeq;
   try {
     const payload = catalogue.visible({west,east,south,north,classes,
-      zoom:max ? 8 : Math.floor(viewZoom()), limit:max || onDisc() ? 12000 : 5000});
+      zoom:max ? 8 : Math.max(1, Math.floor(viewZoom())), limit:max || onDisc() ? 12000 : 5000});
     if (seq !== state.featureSeq) return;
     state.features = (payload.features || []).filter(feature => {
       const {lon, lat} = labelPosition(feature);
@@ -5210,7 +5391,7 @@ async function refreshFeatures() {
   }
 }
 
-// Keep the catalogue coordinates for details, tooltips and copying.
+// Keep the catalogue coordinates for details and copying.
 function labelPosition(feature) {
   return feature.class === 'crater' && feature.label_center ? feature.label_center : feature;
 }
@@ -5258,20 +5439,26 @@ function outlineOnScreen(feature, margin) {
  *  centre outside it.  Its caption then belongs on the visible piece, not at a
  *  centre that is off-picture.
  */
-function visibleOutlineAnchor(feature, margin) {
+function visibleOutlineAnchor(feature, margin, screen) {
   const outline = feature && feature.outline;
   const segments = outline?.kind === 'circle' && feature.label_center
     ? featureRimSegments(feature, outline.radius_km * 2)?.segments
     : outline && projectOutlineSegments(outline, true);
   if (!segments) return null;
-  const middleX = state.width / 2;
-  const middleY = state.height / 2;
+  const old = screen && labelParent?.get(feature.id);
+  const target = old && edgeLabelCentre(screen, old);
+  const middleX = target?.x ?? state.width / 2;
+  const middleY = target?.y ?? state.height / 2;
+  let sx = 0, sy = 0, count = 0;
   let best = null;
   let bestDistance = Infinity;
   for (const path of segments) {
     for (let index = 1; index < path.length; index += 1) {
-      const point = nearestVisibleOutlinePoint(path[index - 1], path[index], margin);
+      const point = nearestVisibleOutlinePoint(path[index - 1], path[index], margin, middleX, middleY);
       if (!point) continue;
+      sx += point.x;
+      sy += point.y;
+      count++;
       const distance = (point.x - middleX) ** 2 + (point.y - middleY) ** 2;
       if (distance < bestDistance) {
         best = point;
@@ -5279,12 +5466,13 @@ function visibleOutlineAnchor(feature, margin) {
       }
     }
   }
+  if (best && count) best.areaCentre = {x: sx / count, y: sy / count};
   return best;
 }
 
 // Clip to the viewport before taking the closest point. At high zoom, a
 // visible segment can cross the viewport with both catalogue vertices outside.
-function nearestVisibleOutlinePoint(a, b, pad = 12) {
+function nearestVisibleOutlinePoint(a, b, pad = 12, x = state.width / 2, y = state.height / 2) {
   const dx = b.x - a.x, dy = b.y - a.y;
   let lo = 0, hi = 1;
   for (const [start, delta, limit] of [[a.x, dx, state.width], [a.y, dy, state.height]]) {
@@ -5299,8 +5487,7 @@ function nearestVisibleOutlinePoint(a, b, pad = 12) {
     if (lo > hi) return null;
   }
   const lengthSq = dx * dx + dy * dy;
-  const t = lengthSq ? clamp(((state.width / 2 - a.x) * dx
-    + (state.height / 2 - a.y) * dy) / lengthSq, lo, hi) : 0;
+  const t = lengthSq ? clamp(((x - a.x) * dx + (y - a.y) * dy) / lengthSq, lo, hi) : 0;
   return {x: a.x + t * dx, y: a.y + t * dy};
 }
 
@@ -5363,6 +5550,8 @@ function labelColourFor(feature) {
  *  distinction, not a second category colour.
  */
 function labelTextColourFor(feature) {
+  const tagged = featureTags.textColour(feature);
+  if (tagged) return tagged;
   if (state.labelColour && feature && feature.class === 'crater'
       && !satelliteLetter(feature)) {
     // Brighter and cooler than the satellite's class blue, without losing the
@@ -5567,7 +5756,7 @@ function visibleFeatureItem(feature, related = isRelated(feature)) {
   const pixels = featurePixels(feature);
   if (!pixels.screen.visible) return null;
   const centreVisible = pixels.screen.visible !== false && insideScreen(pixels.screen, 0);
-  const anchor = centreVisible ? null : visibleOutlineAnchor(feature, 30);
+  const anchor = centreVisible ? null : visibleOutlineAnchor(feature, 30, pixels.screen);
   if (!centreVisible && !anchor) return null;
   return {
     feature, ...pixels, tier, anchor,
@@ -5576,13 +5765,368 @@ function visibleFeatureItem(feature, related = isRelated(feature)) {
   };
 }
 
+// Use the same landmark bands on both hemispheres. Rank once, then take a
+// prefix. No slider-dependent threshold can reorder the names already drawn.
+const LANDMARK_BANDS = [
+  new Set('风暴洋 雨海 澄海 静海 危海 丰富海 云海 湿海 冷海 酒海 哥白尼 第谷 克拉维斯 柏拉图 莫斯科海 智海 赫茨普龙 科罗廖夫 阿波罗 齐奥尔科夫斯基 薛定谔 冯·卡门 门捷列夫 伽罗瓦 加加林 庞加莱 普朗克 范德格喇夫'.split(' ')),
+  new Set('汽海 岛海 虹湾 开普勒 阿利斯塔克 阿基米德 伽桑狄 托勒密 西奥菲勒斯 格里马尔迪 朗伦努斯 波西多尼乌斯 佩塔维厄斯 厄拉多塞 亚平宁山脉 阿尔卑斯月谷 南海 东海 莱布尼兹 费密 伯克霍夫 洛伦兹 朗道 史瓦西 巴斯德 奥本海默 达朗贝尔 塞曼 亥维赛 孤湖 普朗克月谷 薛定谔月谷'.split(' ')),
+  new Set('知海 高加索山脉 阿尔卑斯山脉 阿尔泰峭壁 死湖 梦湖 中央湾 亚里士多德 席卡尔德 普罗克洛斯 赖纳伽马 让森 喜帕恰斯 毕达哥拉斯 巴伊 席勒 弗拉卡斯托罗 毛罗利科斯 洪堡 斯内利厄斯月谷 虹湾 康普顿 切比雪夫 罗兰 马赫 基勒 坎贝尔 米耳恩 哈尔克赫比 曼德尔施塔姆 约里奥 法布里 安东尼亚迪 罗什 科迪勒拉山脉 鲁克山脉'.split(' '))
+];
+const RELIEF_LANDMARKS = new Set('亚平宁山脉 虹湾 阿尔卑斯月谷 高加索山脉 阿尔卑斯山脉 阿尔泰峭壁 侏罗山脉 斯内利厄斯月谷 喀尔巴阡山脉 雷伊塔月谷 普朗克月谷 薛定谔月谷 科迪勒拉山脉 鲁克山脉 孤湖'.split(' '));
+const LANDMARK_BONUS = {"开普勒": 11, "阿利斯塔克": 8, "亚平宁山脉": 8, "柏拉图": 8, "西奥菲勒斯": 5, "虹湾": 4, "托勒密": 5, "格里马尔迪": 4, "阿基米德": 6, "齐奥尔科夫斯基": 9, "冯·卡门": 6};
+
+function landmarkScore(item, radius) {
+  const f = item.feature;
+  const name = f.name_zh || '';
+  const size = Number(f.diameter_km) || 0;
+  if (!/[一-鿿]/.test(name) || satelliteLetter(f)) return null;
+  const band = LANDMARK_BANDS.findIndex(names => names.has(name));
+  if (size < (band >= 0 ? 26 : f.class === 'crater' ? 75 : 120)) return null;
+  if (band < 0 && ['rima', 'dorsum', 'catena', 'promontorium'].includes(f.class)) return null;
+  const r = Math.hypot(item.screen.x - state.width / 2, item.screen.y - state.height / 2) / radius;
+  const cosine = Math.sqrt(Math.max(0, 1 - r * r));
+  return (band < 0 ? 0 : 3 - band) * 40 + 2 * Math.log2(1 + size)
+    + (f.priority ? 6 : 0) + (LANDMARK_BONUS[name] || 0)
+    + (RELIEF_LANDMARKS.has(name) ? 60 : 0) + 12 * cosine - (cosine < .17 ? 50 : 0);
+}
+
+function labelViewScale() {
+  if (onDisc()) {
+    return {zoom: state.disc.k, radius: discRadius(), discs: 1,
+      position: [state.disc.x, state.disc.y, state.disc.k]};
+  }
+  const fit = .94 * Math.min(state.width / 360, state.height / (2 * ordinate(latLimit())));
+  return {zoom: ppd() / fit, radius: Infinity, discs: 2,
+    position: [state.centerLon, state.centerLat, ppd()]};
+}
+
+function rankedLandmarks(visible, view) {
+  const pinned = [], main = [], detail = [];
+  for (const item of visible) {
+    if (item.tier === 0 || item.rank > 0) {
+      pinned.push(item);
+      continue;
+    }
+    const score = landmarkScore(item, view.radius);
+    if (score === null) {
+      detail.push(item);
+    } else {
+      item.landmark = true;
+      item.landmarkScore = score;
+      main.push(item);
+    }
+  }
+  const order = (a, b) => a.tier - b.tier || b.diameterPx - a.diameterPx
+    || String(a.feature.id).localeCompare(String(b.feature.id));
+  main.sort((a, b) => b.landmarkScore - a.landmarkScore || order(a, b));
+  pinned.sort((a, b) => b.rank - a.rank || order(a, b));
+  const density = Number($('label-density').value);
+  const count = Math.max(1, Math.round(40 * density / .15 * view.discs));
+  const n = density >= 1 ? visible.length : count;
+  if (main.length >= n) return pinned.concat(main.slice(0, n));
+  // At fit, an ordinary density never fills spare slots with tiny craters.
+  // Extra detail follows magnification, an explicit high density or a
+  // specifically requested class with no overview landmarks.
+  const local = [], translated = [], other = [];
+  for (const item of detail) {
+    if (!main.length || view.zoom >= 3 ||
+        (view.zoom > 1.05 && item.feature.name_zh && item.diameterPx >= 9)) local.push(item);
+    else if (item.feature.name_zh) translated.push(item);
+    else other.push(item);
+  }
+  const extra = local.sort(order);
+  if (density > .25) extra.push(...translated.sort(order));
+  if (density >= 1) extra.push(...other.sort(order));
+  return pinned.concat(main, extra.slice(0, n - main.length));
+}
+
+// A view remembers the layout it inherited, independent of density and of
+// subsequent tile repaints. Only small numeric snapshots survive a redraw.
+const labelViews = new Map();
+let lastLabelView = null;
+let labelParent = null;
+let labelRatio = 1;
+let drawnFeatures = null;
+
+function beginLabelView(view) {
+  const style = JSON.stringify([state.projection, state.width, state.height,
+    state.language, state.labelFont, state.craterEmphasis, state.textBold,
+    state.textFollow, state.outlines, state.outlineStyle, state.roundOutlines,
+    state.satellites, state.labelShift, activeFeatureClasses()]);
+  const key = JSON.stringify([style, ...view.position.map(v => Number(v).toFixed(6))]);
+  let incoming = labelViews.get(key);
+  if (!incoming) {
+    const prior = lastLabelView?.style === style ? lastLabelView : null;
+    const ratio = prior ? view.zoom / prior.zoom : 1;
+    const inherit = prior && Math.abs(view.zoom - 1) > 1e-5 && Math.abs(ratio - 1) > 1e-6
+      && ratio >= .45 && ratio <= 2.2;
+    incoming = {parent: inherit ? prior.layout : null, ratio: inherit ? ratio : 1};
+    labelViews.set(key, incoming);
+    if (labelViews.size > 32) labelViews.delete(labelViews.keys().next().value);
+  }
+  labelParent = incoming.parent;
+  labelRatio = incoming.ratio;
+  return {key, style, density: $('label-density').value, zoom: view.zoom, layout: new Map()};
+}
+
+function rememberPlacement(view, item, placement) {
+  const pos = item.anchor || item.screen;
+  const box = placement?.box;
+  view.layout.set(item.feature.id, box ? {
+    box, kind: placement.kind, partial: item.partial,
+    sx: item.screen.x, sy: item.screen.y,
+    dx: (box.left + box.right) / 2 - pos.x, dy: (box.top + box.bottom) / 2 - pos.y,
+  } : null);
+}
+
+// Carry the last screen offset even when the catalogue centre is outside.
+// Clamp each axis separately so meeting a side need not move the name
+// along that side. A clipped arc can change its anchor at every zoom.
+function edgeLabelCentre(point, prior, rx, ry) {
+  const {left, right, top, bottom} = prior.box;
+  const hw = (rx ?? (right - left) / 2) + 2, hh = (ry ?? (bottom - top) / 2) + 2;
+  return {
+    x: clamp((left + right) / 2 + point.x - prior.sx, hw, state.width - hw),
+    y: clamp((top + bottom) / 2 + point.y - prior.sy, hh, state.height - hh),
+  };
+}
+
+// Inside the viewport the reference is the actual last caption centre
+// relative to its feature. A viewport-centred projection fails on a zoom
+// around the pointer and magnifies the offset of a long, oblique label.
+function inheritedLabelCentre(item, prior) {
+  const point = item.screen;
+  if (!prior || item.partial || prior.partial || !insideScreen(point, -6)) return null;
+  const {left, top, right, bottom} = prior.box;
+  if (Math.min(left, top, state.width - right, state.height - bottom) <= 6) return null;
+  const x = point.x + prior.dx, y = point.y + prior.dy;
+  return insideScreen({x, y}, -6) ? {x, y} : null;
+}
+
+function labelBoxHits(occupied, box, inset = 0) {
+  return occupied.some(area => (area.cells || [area]).some(other =>
+    box.right >= other.left + inset && box.left <= other.right - inset &&
+    box.bottom >= other.top + inset && box.top <= other.bottom - inset));
+}
+
+function glyphBoxes(spots, radius) {
+  return spots.map(p => ({
+    left: p.x - radius, right: p.x + radius, top: p.y - radius, bottom: p.y + radius,
+  }));
+}
+
+// Follow the previous offset relative to a feature. A partial outline no
+// longer has a reliable centre, so follow its previous screen position.
+function stableMapLayout(item, occupied, force) {
+  const {feature} = item;
+  const prev = labelParent?.get(feature.id);
+  if (labelRatio < 1 && labelParent.has(feature.id) && !prev && !force) return null;
+  const widthPx = state.width, heightPx = state.height;
+  const region = REGION_LABEL_CLASSES.has(feature.class);
+  const inherited = inheritedLabelCentre(item, prev);
+  const edge = prev && !inherited && edgeLabelCentre(item.screen, prev);
+  if (item.partial && region && item.anchor.areaCentre) {
+    const p = item.screen, area = item.anchor.areaCentre;
+    const x = clamp(p.x, 0, widthPx), y = clamp(p.y, 0, heightPx);
+    const t = clamp(Math.hypot(p.x - x, p.y - y) / Math.max(50, item.diameterPx * .46), 0, 1);
+    item.anchor = {x: x + (area.x - x) * t, y: y + (area.y - y) * t};
+    if (edge) {
+      // Large maria have disconnected stretches of coastline. Track the
+      // visible area, without changing shores when one segment leaves.
+      const old = prev.box;
+      const radius = Math.min(item.diameterPx * .16, Math.min(widthPx, heightPx) * .24);
+      // Start to follow the remaining area before it reaches the end
+      // of that range, so a broken outline cannot snap between arcs.
+      const follow = (target, origin, coast) => {
+        const gap = coast - target;
+        if (Math.abs(gap) < 12) return target;
+        const weight = Math.min(.8, Math.abs(gap) / Math.max(40, radius));
+        const step = clamp(coast - origin, -16, 16);
+        return clamp(target + (origin + step - target) * weight, coast - radius, coast + radius);
+      };
+      edge.x = follow(edge.x, (old.left + old.right) / 2, item.anchor.x);
+      edge.y = follow(edge.y, (old.top + old.bottom) / 2, item.anchor.y);
+    }
+  }
+  const anchor = item.anchor || item.screen;
+  const standard = layoutFeatureLabel(item, occupied, force);
+  // The fitted view keeps its original placement whenever one was found.
+  if (!labelParent && standard) return standard;
+  // Details still obey the ordinary visibility threshold and edge policy.
+  if (!item.landmark && (!standard || !prev)) return standard;
+  const text = featureName(feature);
+  const key = textTrackKey(feature);
+  if (!text || force || state.labelShift[key]) return standard;
+  const fontPx = labelFontFor(feature);
+  const projected = inherited || edge;
+
+  // A sloping name occupies the glyphs along its path, not the empty
+  // corners of its bounding box. Reject jumps to a distant arc.
+  if (standard?.kind === 'along') {
+    const box = standard.box;
+    // A fitted run may already touch the two-pixel padding of a box.
+    // Test the actual glyphs before changing that run to horizontal.
+    const follow = prev?.kind === 'along';
+    const radius = fontPx * (follow ? .5 : .58);
+    const cells = glyphBoxes(standard.spots, radius);
+    const distance = projected ? Math.hypot((box.left + box.right) / 2 - projected.x,
+      (box.top + box.bottom) / 2 - projected.y) : 0;
+    const limit = inherited ? 7 : (follow ? 14 : 7);
+    if (distance < limit && !cells.some(cell => labelBoxHits(occupied, cell, follow ? 1.5 : 0))) {
+      const pad = fontPx * .42;
+      return {...standard, box: {...box, left: box.left - pad, right: box.right + pad, cells}};
+    }
+  }
+  ctx.save();
+  ctx.font = (state.textBold ? '600 ' : '') + fontPx + 'px "PingFang SC", system-ui, sans-serif';
+  const width = ctx.measureText(text).width, height = fontPx * 1.35;
+  ctx.restore();
+  const hw = width / 2 + 2, hh = height / 2;
+  if (hw * 2 + 4 > widthPx || hh * 2 + 4 > heightPx) return standard;
+  const discardTrack = standard?.kind === 'along';
+  const ring = state.outlines && (feature.outline || feature.class === 'basin') && state.outlineStyle !== 'none';
+  // A horizontal fallback on a traced ridge can sit on the ridge just
+  // like the letters it replaces. No need to jump across its midpoint.
+  const onTrace = prev && (prev.kind === 'along' || textFollowFeature(feature));
+  const central = region || (feature.class === 'crater' && ring) || onTrace;
+  const step = Math.max(3, item.marker || 4);
+  let dest = {x: anchor.x + (central ? 0 : hw + step + 4), y: anchor.y};
+  if (prev) {
+    dest = projected;
+    if (edge && prev.kind === 'along' && !region) {
+      // Recompute the clamp with the horizontal extents of this run.
+      // The former sloping box can be much taller and narrower.
+      dest = edgeLabelCentre(item.screen, prev, hw, hh);
+    }
+  } else if (standard) {
+    const b = standard.box;
+    dest = {x: (b.left + b.right) / 2, y: (b.top + b.bottom) / 2};
+  }
+
+  let best = null;
+  function attempt(u, v, reach = item.partial ? 45 : 32) {
+    const x = clamp(u, hw + 2, widthPx - hw - 2), y = clamp(v, hh + 2, heightPx - hh - 2);
+    const box = {left: x - hw, right: x + hw, top: y - hh, bottom: y + hh};
+    const nx = clamp(anchor.x, box.left, box.right), ny = clamp(anchor.y, box.top, box.bottom);
+    const d = Math.hypot(nx - anchor.x, ny - anchor.y);
+    if (!central && !item.partial && d < Math.max(2, step - 1)) return;
+    if (d > reach && !(item.partial && region && edge && Math.hypot(x - dest.x, y - dest.y) <= 18)
+        && !(onTrace && d <= 58 && Math.hypot(x - dest.x, y - dest.y) < 7)) return;
+    const score = Math.hypot(x - dest.x, y - dest.y) + Math.max(0, d - 10) * (prev ? .12 : .7)
+      + (projected ? Math.hypot(x - projected.x, y - projected.y) * .35 : 0);
+    // Reverse wheel events can differ by a few ulps. For symmetric
+    // choices retain the first side instead of flipping above/below.
+    if ((best && best.score <= score + 1e-6) || labelBoxHits(occupied, box)) return;
+    const leader = !(region && item.partial && edge) && d > (ring ? Math.min(item.radius + 2, 15) : 13)
+      ? {startX: anchor.x, startY: anchor.y, nearX: nx, nearY: ny} : null;
+    best = {score, kind: 'box', feature, text, fontPx, width, height, box, x, y, align: 'center', leader};
+  }
+
+  // Slide along the edge before changing sides of a marker.
+  attempt(dest.x, dest.y);
+  if (best && (prev || best.score < 2)) {
+    if (discardTrack) delete state.textTracks[key];
+    return best;
+  }
+  const tx = clamp(dest.x, hw + 2, widthPx - hw - 2);
+  const ty = clamp(dest.y, hh + 2, heightPx - hh - 2);
+  // For point markers near a side, a short step above or below the
+  // marker is often enough. Avoid swapping the entire name left/right.
+  if (prev && !central && !item.partial) {
+    for (const sign of [-1, 1]) {
+      attempt(tx, anchor.y + sign * (hh + step));
+      attempt(anchor.x + sign * (hw + step), ty);
+    }
+  }
+  for (const dist of [1.6, 3.2, 5, 7, 10, 14, 19, 24, 32]) {
+    for (let j = 0; j < 12; j++) {
+      const angle = j * Math.PI / 6;
+      attempt(tx + dist * Math.cos(angle), ty + dist * Math.sin(angle));
+    }
+    if (best && best.score < dist) break;
+  }
+  for (const off of [0, -1, 1, -2, 2]) {
+    attempt(anchor.x + hw + step + 4, anchor.y + off * height);
+    attempt(anchor.x - hw - step - 4, anchor.y + off * height);
+    attempt(anchor.x + off * height, anchor.y + hh + step + 3);
+    attempt(anchor.x + off * height, anchor.y - hh - step - 3);
+  }
+  if (!best && item.landmark) {
+    for (let i = -hw - 48; i <= hw + 48; i += 1.5) {
+      for (let j = -48; j <= 48; j += 1.5) attempt(anchor.x + i, anchor.y + j, 48);
+    }
+  }
+  if (discardTrack && (best || item.landmark)) delete state.textTracks[key];
+  return best || (!item.landmark ? standard : null);
+}
+
+// Interpolate the remaining edge correction only. Layout, density changes
+// and return trips always use the settled boxes, never a frame in transit.
+function slideEdgeCaptions(view, placements) {
+  const previous = lastLabelView;
+  if (!previous || previous.style !== view.style || previous.density !== view.density
+      || typeof requestAnimationFrame !== 'function') return;
+  const now = performance.now();
+  if (previous.key === view.key) {
+    view.slide = previous.slide;
+  } else if (Math.abs(view.zoom - previous.zoom) > 1e-5
+      && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+    view.slide = {from: previous.layout, start: now};
+  }
+  if (!view.slide) return;
+  const t = (now - view.slide.start) / 160;
+  if (t >= 1) {
+    view.slide = null;
+    return;
+  }
+  const weight = 1 - t * t * (3 - 2 * t);
+  const near = b => Math.min(b.left, b.top, state.width - b.right, state.height - b.bottom) <= 6;
+  let moving = false;
+  for (const [i, placement] of placements.entries()) {
+    const {feature, box, leader} = placement;
+    const old = view.slide.from.get(feature.id), end = view.layout.get(feature.id);
+    if (placement.kind !== 'box' || !old || !end || !(near(old.box) || near(box))
+        || featureHighlighted(feature) || state.labelShift[textTrackKey(feature)]) continue;
+    const hw = (box.right - box.left) / 2, hh = (box.bottom - box.top) / 2;
+    const origin = edgeLabelCentre({x: end.sx, y: end.sy}, old, hw, hh);
+    const x = box.left + hw, y = box.top + hh;
+    if (Math.hypot(origin.x - x, origin.y - y) < 7) continue;
+    // Already on the boundary? Ease along it from the visible position.
+    if (near(old.box) && near(box)) {
+      origin.x = clamp((old.box.left + old.box.right) / 2, hw + 2, state.width - hw - 2);
+      origin.y = clamp((old.box.top + old.box.bottom) / 2, hh + 2, state.height - hh - 2);
+    }
+    const dx = (origin.x - x) * weight, dy = (origin.y - y) * weight;
+    const rect = {left: box.left + dx, right: box.right + dx, top: box.top + dy, bottom: box.bottom + dy};
+    if (state.labelHits.some((other, j) => j !== i && rect.left < other.right && rect.right > other.left
+        && rect.top < other.bottom && rect.bottom > other.top)) continue;
+    const line = leader && {...leader, nearX: clamp(leader.startX, rect.left, rect.right),
+      nearY: clamp(leader.startY, rect.top, rect.bottom)};
+    placements[i] = {...placement, x: placement.x + dx, y: placement.y + dy, box: rect, leader: line};
+    Object.assign(state.labelHits[i], rect);
+    moving = true;
+  }
+  if (moving) renderSoon();
+}
+
 function drawFeatures() {
+  featureTags.drawWithTags();
+}
+
+function drawCatalogueFeatures() {
   state.labelHits = [];
   const reuse = selectionOnlyLayout && Array.isArray(labelPlacements);
   selectionOnlyLayout = false;
   const classes = new Set(activeFeatureClasses());
+  drawnFeatures = null;
   const ordinaryVisible = state.labels && classes.size;
   if (!ordinaryVisible && !state.family?.members && !state.searchTarget) return;
+  const overview = ordinaryVisible && !state.family?.members && !state.searchTarget
+    && !state.emphasis.size && !densityIsMax() && labelAvoidanceEnabled()
+    && state.features.some(f => f.name_en && f.name_zh) && $('label-density');
+  const view = overview ? labelViewScale() : null;
+  const snapshot = view ? beginLabelView(view) : null;
+  if (!snapshot) labelParent = lastLabelView = null;
   const visible = [];
   const candidates = ordinaryVisible || state.family?.members ? displayFeatures() : [];
   for (const feature of candidates) {
@@ -5593,11 +6137,11 @@ function drawFeatures() {
     const item = visibleFeatureItem(feature, related);
     if (item) visible.push(item);
   }
-  const keep = densityGateSet(visible.map(item => item.feature));
+  const keep = view ? null : densityGateSet(visible.map(item => item.feature));
   // Broad formations can share the view, such as two rings of the same basin.
   // Keep their names when each takes up a substantial part of the viewport.
   const majorDiameter = Math.min(state.width, state.height) / 3;
-  const items = visible.filter(item => item.related || densityPasses(item.feature, keep,
+  const items = view ? rankedLandmarks(visible, view) : visible.filter(item => item.related || densityPasses(item.feature, keep,
     Boolean(item.feature.outline) && item.diameterPx >= majorDiameter));
   // A search result can be absent from the viewport response at low zoom.
   // Prefer its geometry when available, without changing the ordinary density quota.
@@ -5607,6 +6151,7 @@ function drawFeatures() {
   }
   // Emphasized classes are painted last so their markers sit above every
   // ordinary class; within each group the old tier/size order is unchanged.
+  if (view) drawnFeatures = new Set(items.map(item => item.feature));
   const markerItems = [...items].sort((left, right) =>
     left.rank - right.rank
     || left.tier - right.tier
@@ -5635,7 +6180,7 @@ function drawFeatures() {
   // tier, so one weight class does not erase the rest of its own class.
   // Labels of emphasized classes are placed first: they reserve their space
   // before the ordinary captions, and the ordinary ones then avoid them.
-  const labelItems = [...items].sort((left, right) =>
+  const labelItems = view ? items : [...items].sort((left, right) =>
     right.rank - left.rank
     || left.tier - right.tier
     || right.feature.diameter_km - left.feature.diameter_km);
@@ -5644,7 +6189,10 @@ function drawFeatures() {
     // The selected feature's name is part of the selection, so it is placed
     // even when the avoidance pass would have skipped it.
     const chosen = item.feature.id === state.selected?.id;
-    const placement = layoutFeatureLabel(item, occupied, chosen);
+    const placement = item.landmark || labelParent?.get(item.feature.id)
+      ? stableMapLayout(item, occupied, chosen)
+      : layoutFeatureLabel(item, occupied, chosen);
+    if (snapshot && (item.landmark || placement)) rememberPlacement(snapshot, item, placement);
     if (!placement) continue;
     painted.push(placement);
     const box = placement.box;
@@ -5669,7 +6217,9 @@ function drawFeatures() {
   }
   // Paint the ordinary captions first and the emphasized class last, so an
   // emphasized name is literally on top as well as first in the layout.
+  if (snapshot) slideEdgeCaptions(snapshot, painted);
   painted.sort((left, right) => emphasisRank(left.feature) - emphasisRank(right.feature));
+  if (snapshot) lastLabelView = snapshot;
   labelPlacements = painted;
   for (const placement of painted) paintFeatureLabel(placement);
 }
@@ -5801,7 +6351,7 @@ function projectPathSegments(points, closed) {
 }
 
 /** Paint the feature's outline; true when something was actually stroked. */
-function drawFeatureOutline(item) {
+function drawFeatureOutline(item, tagColour) {
   const { feature } = item;
   if (state.craterOnlyOutlines && feature.class !== 'crater') return false;
   const outline = feature.outline;
@@ -5811,7 +6361,7 @@ function drawFeatureOutline(item) {
     if (item.radius <= 3) return false;
     const ring = featureRimSegments(feature);
     if (!ring) return false;
-    strokeRim(ring.segments, feature);
+    strokeRim(ring.segments, feature, tagColour);
     return true;
   }
   if (!outline) {
@@ -5821,7 +6371,7 @@ function drawFeatureOutline(item) {
     if (feature.class !== 'basin') return false;
     const ring = featureRimSegments(feature);
     if (!ring) return false;
-    strokeRim(ring.segments, feature);
+    strokeRim(ring.segments, feature, tagColour);
     return true;
   }
   // 显示线状地貌轮廓: the open paths (rilles, ridges, valleys) have their own
@@ -5855,17 +6405,17 @@ function drawFeatureOutline(item) {
     segments = projectOutlineSegments(outline, true);
     if (!segments) return false;
   }
-  strokeRim(segments, feature);
+  strokeRim(segments, feature, tagColour);
   return true;
 }
 
 /** Stroke projected segments in the outline style. */
-function strokeRim(segments, feature) {
+function strokeRim(segments, feature, tagColour) {
   // 彩色: the stroke follows the feature's class colour, the same one the name
   // uses; with 彩色 off the dedicated outline colour is the reader's choice.
-  const colour = (isRelated(feature) || state.labelColour)
+  const colour = tagColour || ((isRelated(feature) || state.labelColour)
     ? labelColourFor(feature)
-    : (state.outlineColor || labelColourFor(feature));
+    : (state.outlineColor || labelColourFor(feature)));
   const highlight = featureHighlighted(feature);
   ctx.save();
   ctx.strokeStyle = colour;
@@ -5945,7 +6495,8 @@ function textTrackKey(feature) {
  *  Here the text is measured in the layout weight; the highlight is a paint-
  *  time decision.
  */
-function layoutTextAlongPath(item, text, fontPx) {
+function layoutTextAlongPath(item, text, fontPx, occupied) {
+  const target = inheritedLabelCentre(item, labelParent?.get(item.feature.id));
   // 山脉名称走轮廓内部的中线，而不是贴着外圈：IAU 给山脉的是一圈闭合
   // 轮廓，把字压在那条线上会显得它属于边界而不是整条山脉。月溪/山脊本来
   // 就只有轨迹，仍沿轨迹排。没有中线的闭合轮廓才退回环线。
@@ -6051,7 +6602,12 @@ function layoutTextAlongPath(item, text, fontPx) {
         / Math.max(length / 2, 1e-6);
       const score = (1 - Math.min(1, spread / Math.PI)) * 2
         + Math.max(0, upright) * 1.6 + centre * 0.35;
-      if (!best || score > best.score) best = { start, score };
+      const prior = labelParent?.get(item.feature.id);
+      const pt = place(start + total / 2);
+      const projected = target || (prior && edgeLabelCentre(item.screen, prior));
+      const distance = target || prior?.kind === 'along' ? Math.hypot(pt.x - projected.x, pt.y - projected.y) : 0;
+      const adjusted = score - distance * .35;
+      if (!best || adjusted > best.score) best = {start, score: adjusted};
     }
     return best;
   };
@@ -6128,7 +6684,45 @@ function layoutTextAlongPath(item, text, fontPx) {
     }
     return { spots, end: position };
   };
-  const placed = layout(start);
+  let placed = layout(start);
+  // Try sliding by a few pixels along the same ridge before falling back
+  // to a horizontal caption. Leave deliberate manual positions alone.
+  if (occupied && !shift && target) {
+    // Compare the whole run, not the middle glyph alone. On a curve
+    // these centres differ enough to switch sides even on a small zoom.
+    let best = Infinity;
+    const origin = start;
+    for (const delta of [0, 1, -1, 2, -2, 4, -4, 6, -6, 9, -9, 13, -13]) {
+      const next = origin + delta;
+      if (next < 0 || next > range) continue;
+      const run = delta ? layout(next) : placed;
+      if (!run || run.spots.some(p => !insideScreen(p, -fontPx / 2))) continue;
+      const cells = glyphBoxes(run.spots, fontPx / 2);
+      if (cells.some(cell => labelBoxHits(occupied, cell, 1.5))) continue;
+      const xs = run.spots.map(p => p.x), ys = run.spots.map(p => p.y);
+      const distance = Math.hypot((Math.min(...xs) + Math.max(...xs)) / 2 - target.x,
+        (Math.min(...ys) + Math.max(...ys)) / 2 - target.y);
+      if (distance + 1e-6 >= best) continue;
+      best = distance;
+      start = next;
+      placed = run;
+      if (distance < .6) break;
+    }
+  } else if (occupied && !shift && labelParent?.get(item.feature.id)?.kind === 'along') {
+    const clear = run => run && !glyphBoxes(run.spots, fontPx / 2)
+      .some(cell => labelBoxHits(occupied, cell, 1.5));
+    if (!clear(placed)) {
+      for (const delta of [1, -1, 2, -2, 4, -4, 6, -6]) {
+        const next = start + delta;
+        if (next < 0 || next > range) continue;
+        const run = layout(next);
+        if (!clear(run)) continue;
+        start = next;
+        placed = run;
+        break;
+      }
+    }
+  }
   if (!placed) return null;
   const spots = placed.spots;
   if (spots.some(spot => !insideScreen(spot, -fontPx / 2))) return null;
@@ -6143,7 +6737,7 @@ function layoutTextAlongPath(item, text, fontPx) {
   state.textTracks[key] = {
     length,
     range,
-    base: choice.start,
+    base: shift ? choice.start : start,
     start,
     loop,
     tangent: place(start + total / 2).angle,
@@ -6203,8 +6797,12 @@ function textAlongPath(item, text, fontPx, colour, highlight) {
 }
 
 function drawFeatureMarker(item) {
+  featureTags.drawMarker(item);
+}
+
+function paintCatalogueMarker(item, tagColour) {
   const { feature, screen, radius } = item;
-  const colour = labelColourFor(feature);
+  const colour = tagColour || labelColourFor(feature);
   const fontPx = labelFontPx();
   let rimDrawn = false;
   const highlight = featureHighlighted(feature);
@@ -6213,7 +6811,7 @@ function drawFeatureMarker(item) {
   // with no outline keeps its marker so it is still locatable.
   if (item.related || (state.outlines && (state.roundOutlines || feature.outline
       || feature.class === 'basin') && state.outlineStyle !== 'none')) {
-    rimDrawn = drawFeatureOutline(item);
+    rimDrawn = drawFeatureOutline(item, tagColour);
   }
   if (feature.class === 'statio') {
     // A landing site is a crosshair, like the full-disk page: the diamond was
@@ -6277,7 +6875,7 @@ function layoutFeatureLabel(item, occupied, force = false) {
   if (!text) return null;
   const zoom = viewZoom();
   const pointVisible = POINT_CLASSES.has(feature.class) && zoom >= 2;
-  const visible = force || item.related || item.partial || densityIsMax() || zoom >= 3
+  const visible = item.landmark || force || item.related || item.partial || densityIsMax() || zoom >= 3
     || feature.diameter_km >= 45 || pointVisible;
   if (!visible) return null;
   const fontPx = labelFontFor(feature);
@@ -6290,7 +6888,7 @@ function layoutFeatureLabel(item, occupied, force = false) {
   // When the path is too short for the name the ordinary horizontal caption
   // below still runs, so a cramped feature is never left unlabelled.
   if (textFollowFeature(feature)) {
-    const along = layoutTextAlongPath(item, text, fontPx);
+    const along = layoutTextAlongPath(item, text, fontPx, force ? null : occupied);
     if (along) {
       ctx.restore();
       return along;
@@ -6521,6 +7119,9 @@ function placeFeatureLabel(item, occupied, force = false) {
 }
 
 function featureAt(sx, sy) {
+  // A null hit in tags-only mode must not fall through to a hidden feature.
+  const tagged = featureTags.hitTest(sx, sy);
+  if (tagged !== undefined) return tagged;
   // The temporary caption remains clickable when its ordinary layer is off.
   if (state.searchTarget) {
     const hit = state.labelHits.find(h => isSearchTarget(h.feature));
@@ -6537,10 +7138,10 @@ function featureAt(sx, sy) {
   if (!classes.size && !state.family?.members) return null;
   let best = null;
   let bestDistance = Infinity;
-  const keep = densityGateSet();
+  const keep = drawnFeatures || densityGateSet();
   for (const feature of displayFeatures()) {
     if (!isRelated(feature) && (!classes.has(feature.class)
-        || (!state.satellites && satelliteLetter(feature)) || !densityPasses(feature, keep))) continue;
+        || (!state.satellites && satelliteLetter(feature)) || !(drawnFeatures ? keep.has(feature) : densityPasses(feature, keep)))) continue;
     const pixels = featurePixels(feature);
     if (pixels.screen.visible === false) continue;
     const distance = Math.hypot(pixels.screen.x - sx, pixels.screen.y - sy);
@@ -7106,6 +7707,7 @@ function selectFeature(feature, showDetails = true) {
       facts.appendChild(dd);
     }
     panel.appendChild(title);
+    featureTags.edit(feature, title);
     panel.appendChild(cls);
     panel.appendChild(facts);
     if (feature.note) {
@@ -7132,16 +7734,18 @@ function selectFeature(feature, showDetails = true) {
       heading.title = '展开或收起命名与来源';
       const caret = document.createElement('button');
       caret.className = 'ghost caret';
-      caret.setAttribute('aria-expanded', 'false');
       caret.setAttribute('aria-label', '命名与来源');
       heading.appendChild(caret);
       const metaFacts = document.createElement('dl');
       metaFacts.className = 'facts';
-      metaFacts.hidden = true;
+      const syncMeta = () => {
+        metaFacts.hidden = !state.featureMetaOpen;
+        caret.setAttribute('aria-expanded', String(state.featureMetaOpen));
+      };
+      syncMeta();
       heading.addEventListener('click', () => {
-        const open = metaFacts.hidden;
-        metaFacts.hidden = !open;
-        caret.setAttribute('aria-expanded', String(open));
+        state.featureMetaOpen = !state.featureMetaOpen;
+        syncMeta();
       });
 
       for (const [label, value] of metaRows) {
@@ -7206,6 +7810,11 @@ function focusFeature(feature) {
 
 function updateFeatureCount() {
   const el = $('feature-count');
+  const tagged = featureTags.countText();
+  if (el && tagged) {
+    el.textContent = tagged;
+    return;
+  }
   if (el) {
     if (state.family?.members) {
       const count = state.labelHits.filter(hit => isRelated(hit.feature)).length;
@@ -7880,7 +8489,6 @@ stage.addEventListener('pointerdown', (event) => {
   const manual = manualAt(point.x, point.y);
   if (manual) {
     selectManualMark(manual.mark);
-    hideTooltip();
     if (onMarkText(manual, point.x, point.y)) {
       beginInteraction();
       state.manualDrag = {
@@ -7913,7 +8521,6 @@ stage.addEventListener('pointermove', (event) => {
   }
   if (state.textDrag) {
     textDragMove(event);
-    hideTooltip();
     event.preventDefault();
     return;
   }
@@ -7939,7 +8546,6 @@ stage.addEventListener('pointermove', (event) => {
     renderSoon(true);
     scheduleFeatures();
     scheduleViewSave();
-    hideTooltip();
     event.preventDefault();
     return;
   }
@@ -7952,7 +8558,6 @@ stage.addEventListener('pointermove', (event) => {
       return;
     }
     stage.style.cursor = measureHitTest(point.x, point.y) ? 'move' : 'crosshair';
-    hideTooltip();
     if (geo) updatePositionReadout(geo.lon, geo.lat, point);
     return;
   }
@@ -7979,20 +8584,10 @@ stage.addEventListener('pointermove', (event) => {
   if (geo) updatePositionReadout(geo.lon, geo.lat, point);
   const manual = !state.fullscreen && manualAt(point.x, point.y);
   if (manual) {
-    state.hover = null;
     stage.style.cursor = onMarkText(manual, point.x, point.y) ? 'grab' : 'pointer';
-    hideTooltip();
     return;
   }
-  const hit = featureAt(point.x, point.y);
-  state.hover = hit;
-  if (hit) {
-    stage.style.cursor = 'pointer';
-    showTooltip(hit, point);
-  } else {
-    stage.style.cursor = '';
-    hideTooltip();
-  }
+  stage.style.cursor = featureAt(point.x, point.y) ? 'pointer' : '';
 });
 
 function endDrag(event) {
@@ -8049,7 +8644,6 @@ function endDrag(event) {
 stage.addEventListener('pointerup', endDrag);
 stage.addEventListener('pointercancel', endDrag);
 stage.addEventListener('pointerleave', () => {
-  hideTooltip();
   if (!wideUI) $('map-coords').textContent = '—';
 });
 
@@ -8083,28 +8677,6 @@ stage.addEventListener('wheel', (event) => {
   zoomBy(Math.exp(-event.deltaY * 0.0016), point, true);
   endInteractionSoon();
 }, { passive: false });
-
-function showTooltip(feature, point) {
-  const box = $('map-tooltip');
-  if (!box) return;
-  box.innerHTML = '';
-  const title = document.createElement('b');
-  title.textContent = featureName(feature);
-  const detail = document.createElement('small');
-  detail.textContent = `${feature.class} · ${formatKm(feature.diameter_km)} · `
-    + formatCoord(feature.lon, feature.lat);
-  box.appendChild(title);
-  box.appendChild(detail);
-  box.hidden = false;
-  const width = box.offsetWidth || 180;
-  box.style.left = Math.min(state.width - width - 8, point.x + 14) + 'px';
-  box.style.top = Math.max(4, point.y + 14) + 'px';
-}
-
-function hideTooltip() {
-  const box = $('map-tooltip');
-  if (box) box.hidden = true;
-}
 
 /* ── view persistence and share links ───────────────────────────────────── */
 
@@ -8529,7 +9101,6 @@ function setMapFullscreen(on) {
   if (on) {
     setMapDisclosure($('map-label-options-toggle'), false);
     dismissSearch();
-    hideTooltip();
   }
   $(on ? 'map-stage' : 'map-fullscreen').focus({preventScroll: true});
   if ($('map-fullscreen')) {
@@ -8930,6 +9501,1432 @@ async function exportView() {
   }
 }
 
+// Feature tags are stored locally. JSON transfers contain catalogue identities, not map geometry.
+function createFeatureTags() {
+  const key = 'moon.feature-tags.v1';
+  const data = new Map(),
+    registry = new Map();
+  const idOf = (f) =>
+    f.class === 'lunar100' && f.lunar100
+      ? 'L' + f.lunar100
+      : f.feature_id
+        ? 'IAU:' + f.feature_id
+        : JSON.stringify([f.class, f.name_en || f.name, f.lon, f.lat]);
+  const title = (f) => f.name_zh || f.name || f.name_en;
+  const element = (tag, text, id) => {
+    const node = document.createElement(tag);
+    if (text != null) node.textContent = text;
+    if (id) node.id = id;
+    return node;
+  };
+  const button = (text, id, activate) => {
+    const node = element('button', text, id);
+    node.type = 'button';
+    node.onclick = activate;
+    return node;
+  };
+  const palette = ['#ffce59', '#55d9e8', '#ff867b', '#ac9bff', '#7cde91', '#f3a5db'];
+  const validColor = (value) => typeof value === 'string' && /^#[a-f0-9]{6}$/i.test(value);
+  const shapes = new Map([
+    ['native', ['原生']],
+    ['circle', ['○ 圆形', 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18Z']],
+    ['diamond', ['◇ 菱形', 'M12 1.5 22.5 12 12 22.5 1.5 12Z']],
+    ['triangle', ['△ 三角形', 'M12 2 22 20H2Z']],
+    ['square', ['□ 方形', 'M3.5 3.5H20.5V20.5H3.5Z']],
+    ['star', ['☆ 五角星', 'M12 1 15.2 8.3 23 9 17 14.3 18.8 22 12 17.8 5.2 22 7 14.3 1 9 8.8 8.3Z']],
+    ['cross', ['＋ 十字', 'M12 2V22M2 12H22']],
+  ]);
+  const all = () => Array.from(data.values());
+
+  function ensureTag(name, shape, enabled = true) {
+    if (!registry.has(name))
+      registry.set(name, {
+        name,
+        shape: shapes.has(shape) ? shape : 'native',
+        color: palette[registry.size % palette.length],
+        enabled,
+      });
+    return name;
+  }
+  const defaultName = '观测计划';
+  let active = defaultName,
+    show = false,
+    only = false,
+    groupSort = 'manual',
+    groupOrder = [];
+  const collator = new Intl.Collator('zh-Hans-CN-u-co-pinyin', { numeric: true, sensitivity: 'base' });
+  const compare = (a, b) => collator.compare(a, b);
+  const modes = [
+    ['manual', '手动排序'],
+    ['name', '名称升序'],
+    ['desc', '名称降序'],
+    ['added', '添加顺序'],
+  ];
+  const groupModes = [...modes, ['count', '数量从多到少']];
+  const memberModes = [...modes, ['lon', '经度升序'], ['lat', '纬度升序'], ['size', '直径从大到小']];
+  const sortKey = (choices, key, auto) => (choices.some(([id]) => id === key) ? key : auto ? 'name' : 'manual');
+  const reconcile = (saved, base) => {
+    const remaining = new Set(base),
+      result = [];
+    for (const id of saved || []) if (remaining.delete(id)) result.push(id);
+    return result.concat([...remaining]);
+  };
+  function reorder(sequence) {
+    registry.clear();
+    for (const tag of sequence) registry.set(tag.name, tag);
+  }
+  function tags() {
+    const seq = Array.from(registry.values());
+    if (groupSort === 'added') return seq;
+    if (groupSort === 'manual') return reconcile(groupOrder, registry.keys()).map((name) => registry.get(name));
+    if (groupSort === 'count') {
+      const counts = new Map();
+      for (const row of data.values()) for (const n of row.tags) counts.set(n, (counts.get(n) || 0) + 1);
+      return seq.sort(
+        (a, b) => (counts.get(b.name) || 0) - (counts.get(a.name) || 0) || compare(a.name, b.name)
+      );
+    }
+    return seq.sort((a, b) => compare(a.name, b.name) * (groupSort === 'desc' ? -1 : 1));
+  }
+  function organise() {
+    groupOrder = reconcile(groupOrder, registry.keys());
+    const indexes = new Map(tags().map((t, i) => [t.name, i]));
+    const memberships = new Map([...registry.keys()].map((n) => [n, []]));
+    for (const [id, entry] of data) {
+      entry.tags.sort((a, b) => indexes.get(a) - indexes.get(b));
+      for (const n of entry.tags) memberships.get(n).push(id);
+    }
+    for (const t of registry.values()) {
+      t.created = reconcile(t.created, memberships.get(t.name));
+      t.order = reconcile(t.order, t.created);
+      t.sort = sortKey(memberModes, t.sort, t.auto);
+    }
+  }
+  function members(tag) {
+    const sequence = tag.sort === 'manual' ? tag.order : tag.created;
+    const entries = (sequence || []).map((id) => data.get(id)).filter(Boolean);
+    if (tag.sort === 'manual' || tag.sort === 'added') return entries;
+    return entries.sort(({ feature: a }, { feature: b }) => {
+      const byName = compare(title(a), title(b));
+      if (tag.sort === 'lon' || tag.sort === 'lat') return a[tag.sort] - b[tag.sort] || byName;
+      if (tag.sort === 'size') return (b.diameter_km || 0) - (a.diameter_km || 0) || byName;
+      return tag.sort === 'desc' ? -byName : byName;
+    });
+  }
+  try {
+    const saved = JSON.parse(
+      window.localStorage.getItem(key) || window.localStorage.getItem('moon.feature-tags.preview.v3') || 'null'
+    );
+    const previous = saved
+      ? null
+      : JSON.parse(window.localStorage.getItem('moon.feature-tags.preview.v2') || 'null');
+    const source = saved || previous;
+    const aliases = new Map();
+    if (source) {
+      for (const t of source.tags) {
+        if (previous) aliases.set(JSON.stringify([t.group, t.name]), t.name);
+        ensureTag(t.name, t.shape, t.enabled);
+        const tag = registry.get(t.name);
+        if (t.enabled) tag.enabled = true;
+        if (validColor(t.color)) tag.color = t.color;
+        if (t.order) tag.order = t.order;
+        if (t.created) tag.created = t.created;
+        tag.sort = sortKey(memberModes, t.sort, t.auto);
+      }
+      show = source.mode === 'highlight' || source.mode === 'only';
+      only = source.mode === 'only';
+      groupSort = sortKey(groupModes, source.groupSort, source.autoSort);
+      groupOrder = source.groupOrder || [];
+    }
+    const entries =
+      source?.entries ?? JSON.parse(window.localStorage.getItem('moon.feature-tags.preview.v1') || '[]');
+    for (const { feature, tags: raw } of entries) {
+      const ids = raw
+        .map((id) => (previous ? aliases.get(id) : id))
+        .filter((name) => typeof name === 'string' && name.trim());
+      for (const name of ids) ensureTag(name);
+      if (ids.length && feature && Number.isFinite(feature.lon) && Number.isFinite(feature.lat))
+        data.set(idOf(feature), { feature, tags: [...new Set(ids)] });
+    }
+    if (!source?.mode) {
+      if (!all().some((e) => e.tags.includes('已观测'))) registry.delete('已观测');
+      ensureTag(defaultName);
+      reorder([registry.get(defaultName), ...tags().filter((t) => t.name !== defaultName)]);
+    }
+    active = registry.has(defaultName) ? defaultName : tags()[0]?.name || '';
+  } catch {
+    ensureTag(defaultName);
+    setStatus('标签读取失败', 'error');
+  }
+  const mode = () => (only ? 'only' : show ? 'highlight' : 'off');
+  function persist() {
+    try {
+      window.localStorage.setItem(
+        key,
+        JSON.stringify({
+          tags: [...registry.values()],
+          entries: all(),
+          show,
+          only,
+          mode: mode(),
+          groupSort,
+          groupOrder,
+        })
+      );
+    } catch {
+      setStatus('仅本页保留标签', 'error');
+    }
+  }
+  let rows = [];
+  function match() {
+    const enabled = tags().filter((t) => t.enabled);
+    const entries = enabled.length === 1 ? members(enabled[0]) : all();
+    rows = entries
+      .map(({ feature, tags }) => ({
+        feature,
+        matches: tags.map((id) => registry.get(id)).filter((t) => t.enabled),
+      }))
+      .filter((row) => row.matches.length);
+    native.clear();
+    for (const { feature, matches } of rows) {
+      const colors = [...new Set(matches.filter((t) => t.shape === 'native').map((t) => t.color))];
+      if (colors.length) native.set(idOf(feature), colors);
+    }
+  }
+  const layer = element('div', null, 'tag-layer');
+  canvas.after(layer);
+  const svgButton = (name, id, path, action) => {
+    const node = button('', id, action);
+    node.className = 'map-icon-button';
+    node.setAttribute('aria-label', name);
+    node.title = name;
+    const ns = 'http://www.w3.org/2000/svg',
+      svg = document.createElementNS(ns, 'svg'),
+      d = document.createElementNS(ns, 'path');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    d.setAttribute('d', path);
+    svg.append(d);
+    node.append(svg);
+    return node;
+  };
+  // Toolbar switch and independent group / member editors.
+  const tools = element('div', null, 'tag-tools');
+  tools.setAttribute('role', 'group');
+  tools.setAttribute('aria-label', '地貌标签');
+  const toggleTags = svgButton(
+    '地貌标签',
+    'tag-visible',
+    'M3 4a1 1 0 0 1 1-1h8l9 9a1.5 1.5 0 0 1 0 2l-7 7a1.5 1.5 0 0 1-2 0L3 12Z M9.5 8A1.5 1.5 0 1 1 6.5 8a1.5 1.5 0 1 1 3 0Z',
+    () => {
+      if (!show) {
+        show = true;
+        only = false;
+      } else if (!only) only = true;
+      else {
+        show = false;
+        only = false;
+      }
+      refresh();
+    }
+  );
+  const open = button('', 'tag-open', () => {
+    if (dialog.hidden) showPanel();
+    else hidePanel(true);
+  });
+  open.className = 'map-icon-button caret';
+  open.title = '标签显示设置与导出';
+  open.setAttribute('aria-label', '标签设置');
+  open.setAttribute('aria-controls', 'tag-panel');
+  open.setAttribute('aria-expanded', 'false');
+  tools.append(toggleTags, open);
+  document.getElementById('map-scale-toggle').before(tools);
+  const dialog = element('section', null, 'tag-panel');
+  dialog.className = 'map-window' + (document.getElementById('map-corner') ? ' wide-panel' : '');
+  dialog.hidden = true;
+  dialog.setAttribute('aria-label', '地貌标签');
+  const head = element('div'),
+    options = element('div'),
+    body = element('div'),
+    actions = element('div');
+  head.className = 'map-window-head';
+  actions.className = 'map-window-actions';
+  body.className = 'map-window-body';
+  options.className = 'tg-options';
+  const list = element('div', null, 'tag-list'),
+    filters = element('div', null, 'tag-filters');
+  const count = element('div', null, 'tag-count');
+  const memberBar = element('div', null, 'tag-member-bar');
+  let editingGroups = false,
+    editingMembers = false;
+  function setGroups(on) {
+    cancelDrag?.();
+    editingGroups = on;
+    if (!on) finishEdit();
+    const top = filters.scrollTop;
+    updateGroups();
+    filters.scrollTop = top;
+    (on ? done : manager).focus({ preventScroll: true });
+  }
+  function setMembers(on) {
+    cancelDrag?.();
+    editingMembers = on;
+    if (on) {
+      const selected = tags().filter((tag) => tag.enabled);
+      if (selected.length === 1) current = selected[0].name;
+    }
+    updateMembers();
+    list.scrollTop = 0;
+    (on ? memberDone : memberManager).focus({ preventScroll: true });
+  }
+  const manager = button('标签组管理', 'tag-manage', () => setGroups(true));
+  const memberManager = button('标签管理', 'tag-member-manage', () => setMembers(true));
+  const done = button('完成', 'tag-done', () => setGroups(false));
+  const memberDone = button('完成', 'tag-member-done', () => setMembers(false));
+  done.setAttribute('aria-label', '完成标签组管理');
+  memberDone.setAttribute('aria-label', '完成标签管理');
+  const create = button('＋ 新增', 'tag-new', () => beginEdit('new'));
+  const sortBar = element('div', null, 'tag-sort-bar');
+  const saveButton = (id) => {
+    const b = svgButton('导出全部地貌标签 JSON', id, 'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5', download);
+    b.append('导出');
+    return b;
+  };
+  const save = saveButton('tag-save');
+  const close = svgButton('关闭标签设置', 'tag-close', 'm6 6 12 12M18 6 6 18', () => hidePanel(true));
+  const selectAll = button('全部选中', 'tag-all', () => {
+    for (const t of tags()) t.enabled = true;
+    refresh();
+  });
+  selectAll.title = '同时高亮全部标签';
+  let current = '',
+    syncEditor = () => {};
+  const editBox = element('div', null, 'tag-operations');
+  editBox.className = 'tg-form';
+  editBox.hidden = true;
+  const paths = {
+    grab: 'M8 5h.1M16 5h.1M8 12h.1M16 12h.1M8 19h.1M16 19h.1',
+    rename: 'M4 16 16 4l4 4L8 20H4Z M13 7l4 4',
+    remove: 'M6 6l12 12M6 18 18 6',
+    delete: 'M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 10v7m4-7v7',
+  };
+  function action(kind, label, fn) {
+    const b = svgButton(label, null, paths[kind], fn);
+    if (kind === 'grab') b.querySelector('path').setAttribute('stroke-width', '3.5');
+    b.classList.add('tg-' + kind);
+    return b;
+  }
+  function detach(entry, name) {
+    entry.tags = entry.tags.filter((n) => n !== name);
+    const id = idOf(entry.feature);
+    if (!entry.tags.length) data.delete(id);
+    const tag = registry.get(name);
+    if (tag?.order) tag.order = tag.order.filter((x) => x !== id);
+  }
+  function finishEdit() {
+    editBox.hidden = true;
+    editBox.replaceChildren();
+  }
+  function beginEdit(op, tag) {
+    finishEdit();
+    const old = tag?.name,
+      remove = op === 'delete';
+    const cancel = button('取消', 'tag-cancel', () => {
+      finishEdit();
+      create.focus({ preventScroll: true });
+    });
+    const input = element('input', null, 'tag-edit-name');
+    input.type = 'text';
+    input.value = old || '';
+    input.maxLength = 40;
+    input.placeholder = '标签名';
+    input.setAttribute('aria-label', old ? '修改标签名' : '新增标签名');
+    const submit = button(remove ? '确认删除' : '保存', 'tag-apply', () => {
+      if (remove) {
+        for (const entry of all()) if (entry.tags.includes(old)) detach(entry, old);
+        registry.delete(old);
+        if (active === old) active = tags()[0]?.name || '';
+        if (current === old) current = tags()[0]?.name || '';
+      } else {
+        const name = input.value.trim();
+        if (!name || registry.has(name)) return;
+        if (tag) {
+          for (const entry of all()) entry.tags = entry.tags.map((n) => (n === old ? name : n));
+          groupOrder = groupOrder.map((n) => (n === old ? name : n));
+          tag.name = name;
+          reorder([...registry.values()]);
+          if (active === old) active = name;
+        } else {
+          ensureTag(name);
+          active = name;
+        }
+        if (!editingMembers || current === old) current = name;
+      }
+      finishEdit();
+      refresh();
+      create.focus({ preventScroll: true });
+    });
+    if (remove) {
+      const warning = element('span', old + ' · ' + members(tag).length + ' 个地貌');
+      submit.className = 'tg-warn';
+      submit.title = '删除整个标签及所有关联，保留地貌和其他标签';
+      editBox.append(warning, submit, cancel);
+    } else {
+      const validate = () => {
+        const value = input.value.trim();
+        submit.disabled = !value || registry.has(value);
+        input.title = value && registry.has(value) ? '标签名已存在' : '';
+      };
+      input.oninput = validate;
+      validate();
+      input.onkeydown = (e) => {
+        if (e.key === 'Enter' && !e.isComposing) {
+          e.preventDefault();
+          submit.click();
+        }
+      };
+      editBox.append(input, submit, cancel);
+    }
+    editBox.hidden = false;
+    (remove ? cancel : input).focus();
+    if (!remove) input.select();
+  }
+  let cancelDrag = null;
+  // Commit a drag only on release. Escape, blur and pointer cancellation retain the saved order.
+  function sortable(row, container, sequence, i, title, commit) {
+    const handle = action('grab', '拖动排序 · ' + title, () => {});
+    handle.title = '上下拖动调整顺序，也可聚焦后按 ↑ 或 ↓';
+    handle.disabled = sequence.length < 2;
+    row.classList.add('tg-row');
+    row.prepend(handle);
+    const move = (to) => {
+      if (to === i || to < 0 || to >= sequence.length) return;
+      const copy = sequence.slice();
+      copy.splice(to, 0, copy.splice(i, 1)[0]);
+      const scroll = container.scrollTop;
+      commit(copy);
+      refresh();
+      container.scrollTop = scroll;
+      const grab = container.children[to]?.querySelector('.tg-grab');
+      grab?.focus({ preventScroll: true });
+      grab?.scrollIntoView({ block: 'nearest' });
+    };
+    handle.onkeydown = (e) => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        e.stopPropagation();
+        move(i + (e.key === 'ArrowUp' ? -1 : 1));
+      }
+    };
+    row.addEventListener('pointerdown', (e) => {
+      if (
+        e.button !== 0 ||
+        !e.isPrimary ||
+        sequence.length < 2 ||
+        cancelDrag ||
+        (container === filters && !editBox.hidden)
+      )
+        return;
+      if (e.target.closest('.tg-order') || (e.pointerType !== 'mouse' && !handle.contains(e.target))) return;
+      const pointer = e.pointerId,
+        startY = e.clientY;
+      let y = startY,
+        to = i,
+        active = false,
+        frame = 0;
+      const nodes = Array.from(container.children),
+        rects = nodes.map((n) => n.getBoundingClientRect());
+      const initial = container.scrollTop;
+      function paintDrag() {
+        const delta = y - startY + container.scrollTop - initial;
+        const center = rects[i].top + rects[i].height / 2 + delta;
+        to = i;
+        while (to > 0 && center < rects[to - 1].bottom) to--;
+        while (to < rects.length - 1 && center > rects[to + 1].top) to++;
+        const step = rects[i].height + (parseFloat(getComputedStyle(container).rowGap) || 0);
+        nodes.forEach((n, j) => {
+          const dy = j === i ? delta : j >= to && j < i ? step : j > i && j <= to ? -step : 0;
+          n.style.transform = dy ? 'translateY(' + dy + 'px)' : '';
+        });
+      }
+      function scroll() {
+        if (!active) return;
+        const bounds = container.getBoundingClientRect();
+        const d = y < bounds.top + 16 ? -5 : y > bounds.bottom - 16 ? 5 : 0;
+        if (d) {
+          const max = rects.at(-1).bottom - rects[0].top - container.clientHeight;
+          container.scrollTop = Math.max(0, Math.min(max, container.scrollTop + d));
+          paintDrag();
+        }
+        frame = requestAnimationFrame(scroll);
+      }
+      function drag(ev) {
+        if (ev.pointerId !== pointer) return;
+        y = ev.clientY;
+        if (!active && Math.abs(y - startY) < 4) return;
+        if (!active) {
+          active = true;
+          row.setPointerCapture(pointer);
+          row.classList.add('tg-moving');
+          frame = requestAnimationFrame(scroll);
+        }
+        ev.preventDefault();
+        paintDrag();
+      }
+      function stop(ev) {
+        if (ev && ev.pointerId !== pointer) return;
+        window.removeEventListener('pointermove', drag, true);
+        window.removeEventListener('pointerup', stop, true);
+        window.removeEventListener('pointercancel', stop, true);
+        window.removeEventListener('blur', abort);
+        cancelDrag = null;
+        cancelAnimationFrame(frame);
+        if (!active) return;
+        active = false;
+        if (row.hasPointerCapture(pointer)) row.releasePointerCapture(pointer);
+        row.classList.remove('tg-moving');
+        for (const n of nodes) n.style.transform = '';
+        const suppress = (click) => {
+          click.preventDefault();
+          click.stopImmediatePropagation();
+        };
+        window.addEventListener('click', suppress, true);
+        setTimeout(() => window.removeEventListener('click', suppress, true), 0);
+        if (ev?.type === 'pointerup') move(to);
+      }
+      const abort = () => stop(null);
+      cancelDrag = abort;
+      window.addEventListener('pointermove', drag, true);
+      window.addEventListener('pointerup', stop, true);
+      window.addEventListener('pointercancel', stop, true);
+      window.addEventListener('blur', abort);
+    });
+  }
+  function check(text, id, checked, action) {
+    const node = element('input', null, id);
+    node.type = 'checkbox';
+    node.checked = checked;
+    node.onchange = () => {
+      const index = [...filters.querySelectorAll('input')].indexOf(node);
+      const top = filters.scrollTop;
+      action(node.checked);
+      refresh();
+      filters.scrollTop = top;
+      filters.querySelectorAll('input')[index]?.focus({ preventScroll: true });
+    };
+    const label = element('label', text);
+    label.prepend(node);
+    return label;
+  }
+  function locate(feature) {
+    hidePanel();
+    if (typeof setRightTab === 'function') setRightTab('selection');
+    dismissSearch();
+    document.getElementById('search-input').value = searchName(feature);
+    focusFeature(feature);
+  }
+  function management(groupMode, counts) {
+    if (!registry.has(current)) current = registry.has(active) ? active : tags()[0]?.name || '';
+    const sequence = tags(),
+      tag = registry.get(current);
+    const bar = element('div');
+    bar.className = 'tg-controls';
+    const sort = element('select', null, groupMode ? 'tag-sort' : 'tag-member-sort');
+    sort.setAttribute('aria-label', groupMode ? '标签组排序' : '标签排序');
+    for (const [key, text] of groupMode ? groupModes : memberModes) sort.add(new Option(text, key));
+    sort.value = groupMode ? groupSort : tag?.sort || 'manual';
+    sort.onchange = () => {
+      if (groupMode) groupSort = sort.value;
+      else tag.sort = sort.value;
+      refresh();
+      document.getElementById(sort.id)?.focus({ preventScroll: true });
+    };
+    const reset = svgButton(
+      '复位排序',
+      groupMode ? 'tag-reset' : 'tag-member-reset',
+      'M4 10a8 8 0 1 1 1 7M4 4v6h6',
+      () => {
+        if (groupMode) {
+          groupOrder = [...registry.keys()];
+          groupSort = 'manual';
+        } else {
+          tag.order = tag.created.slice();
+          tag.sort = 'manual';
+        }
+        refresh();
+      }
+    );
+    reset.className = 'tg-reset';
+    reset.append('复位');
+    reset.title = groupMode ? '仅将标签组的手动顺序恢复为添加顺序' : '仅将当前组地貌的手动顺序恢复为添加顺序';
+    sort.disabled = reset.disabled = !sequence.length;
+    bar.append(sort, reset);
+    if (groupMode) {
+      bar.prepend(create);
+      sortBar.append(bar);
+      options.replaceChildren(element('strong', '标签组管理 · ' + sequence.length), done);
+      filters.classList.add('tg-reorder');
+      sequence.forEach((tag, i) => {
+        const line = element('div');
+        line.className = 'tg-line';
+        const pick = element('span', tag.name + ' · ' + (counts.get(tag.name) || 0));
+        pick.className = 'tg-pick tg-name';
+        pick.style.setProperty('--tag-color', tag.color);
+        const controls = element('div');
+        controls.className = 'tg-order';
+        controls.append(
+          action('rename', '重命名标签组', () => beginEdit('rename', tag)),
+          action('delete', '删除标签组', () => beginEdit('delete', tag))
+        );
+        line.append(pick, controls);
+        sortable(line, filters, sequence, i, tag.name, (copy) => {
+          groupOrder = copy.map((t) => t.name);
+          groupSort = 'manual';
+        });
+        filters.append(line);
+      });
+      return;
+    }
+    const picker = element('select', null, 'tag-scope');
+    picker.setAttribute('aria-label', '选择标签组');
+    for (const item of sequence) picker.add(new Option(item.name, item.name));
+    picker.value = current;
+    picker.onchange = () => {
+      current = picker.value;
+      updateMembers();
+      list.scrollTop = 0;
+      document.getElementById('tag-scope').focus({ preventScroll: true });
+    };
+    bar.prepend(picker);
+    memberBar.append(bar);
+    const entries = tag ? members(tag) : [];
+    count.replaceChildren(element('strong', '标签管理 · ' + entries.length), memberDone);
+    list.classList.add('tg-reorder');
+    entries.forEach((entry, i) => {
+      const row = element('div');
+      row.className = 'tg-member';
+      const focus = button(title(entry.feature), null, () => locate(entry.feature));
+      focus.title = entry.feature.name_en + ' · ' + formatCoord(entry.feature.lon, entry.feature.lat);
+      focus.className = 'tg-locate';
+      const controls = element('div');
+      controls.className = 'tg-order';
+      controls.append(
+        action('remove', '从此标签移除地貌', () => {
+          detach(entry, current);
+          refresh();
+        })
+      );
+      row.append(focus, controls);
+      sortable(row, list, entries, i, focus.textContent, (copy) => {
+        tag.sort = 'manual';
+        tag.order = copy.map((e) => idOf(e.feature));
+      });
+      list.append(row);
+    });
+  }
+  // Only link to features returned by this version of the map. No internal ID
+  // or geometry from a file is ever used in the map.
+  async function resolveFeature(record) {
+    const { lon, lat } = record;
+    const bounds = {
+      west: lon - 0.2,
+      east: lon + 0.2,
+      south: lat - 0.2,
+      north: lat + 0.2,
+      zoom: 12,
+      limit: 12000,
+    };
+    const same = (f) =>
+      f.class === record.class &&
+      (idOf(f) === idOf(record) ||
+        (!record.feature_id &&
+          !record.lunar100 &&
+          f.name_en === record.name_en &&
+          Math.abs(f.lat - lat) < 1e-5 &&
+          Math.abs(f.lon - lon) < 1e-5));
+    return catalogue
+      .visible({
+        ...bounds,
+        west: -180,
+        east: 180,
+        south: -90,
+        north: 90,
+        classes: [record.class],
+        limit: catalogue.count,
+      })
+      .features.find(same);
+  }
+  // Validate and resolve all references before modifying the active collection.
+  const importing = element('div', null, 'tag-io');
+  importing.hidden = true;
+  importing.setAttribute('role', 'status');
+  const inputFile = element('input', null, 'tag-file');
+  inputFile.type = 'file';
+  inputFile.accept = '.json,application/json';
+  inputFile.hidden = true;
+  const loadButton = svgButton('导入标签 JSON', 'tag-import', 'M12 16V4m-5 5 5-5 5 5M4 15v5h16v-5', () => {
+    inputFile.value = '';
+    inputFile.click();
+  });
+  loadButton.append('导入');
+  let loadId = 0;
+  function endImport() {
+    ++loadId;
+    importing.hidden = true;
+    importing.replaceChildren();
+    body.classList.remove('reading-tags');
+  }
+  function message(text) {
+    importing.hidden = false;
+    body.classList.add('reading-tags');
+    importing.replaceChildren(element('div', text));
+  }
+  function result(text) {
+    message(text);
+    importing.append(button('完成', 'tag-read-ok', endImport));
+  }
+  function checkFile(doc) {
+    const valid = (ok, reason = '标签文件格式无效') => {
+      if (!ok) throw Error(reason);
+    };
+    valid(
+      doc &&
+        [1, 2, 3, 4].includes(doc.version) &&
+        doc.body === 'Moon' &&
+        doc.units === 'degrees' &&
+        doc.longitudePositive === 'east' &&
+        doc.latitudePositive === 'north' &&
+        Array.isArray(doc.features),
+      '不支持的标签文件'
+    );
+    const incoming = new Map();
+    const label = (name) => {
+      valid(typeof name === 'string' && name.trim() && name.length <= 40, '标签名无效');
+      return name.trim();
+    };
+    const register = (t) => {
+      const name = label(t.name),
+        shape = t.shape ?? 'native',
+        color = t.color ?? palette[incoming.size % palette.length];
+      valid(shapes.has(shape) && validColor(color), '标记形状或颜色无效');
+      if (incoming.has(name)) {
+        valid(doc.version < 3, '文件中有重复标签名');
+        return;
+      }
+      for (const field of ['order', 'manualOrder', 'creationOrder']) {
+        const seq = t[field];
+        valid(
+          seq == null ||
+            (Array.isArray(seq) &&
+              new Set(seq).size === seq.length &&
+              seq.every((i) => Number.isSafeInteger(i) && i >= 0 && i < doc.features.length)),
+          '地貌顺序无效'
+        );
+      }
+      incoming.set(name, {
+        name,
+        shape,
+        color: color.toLowerCase(),
+        enabled: t.enabled !== false,
+        sort: sortKey(memberModes, t.sort, t.auto),
+        order: t.manualOrder || t.order || [],
+        created: t.creationOrder || [],
+      });
+    };
+    if (doc.version === 2) {
+      valid(Array.isArray(doc.groups));
+      for (const group of doc.groups) {
+        valid(Array.isArray(group.tags));
+        group.tags.forEach(register);
+      }
+    } else if (doc.version !== 1) {
+      valid(Array.isArray(doc.tags));
+      doc.tags.forEach(register);
+    }
+    const records = doc.features.map((f) => {
+      valid(
+        f &&
+          typeof f.class === 'string' &&
+          /^[a-z0-9_]+$/.test(f.class) &&
+          typeof f.name_en === 'string' &&
+          Number.isFinite(f.lon) &&
+          Math.abs(f.lon) <= 180 &&
+          Number.isFinite(f.lat) &&
+          Math.abs(f.lat) <= 90 &&
+          Array.isArray(f.tags) &&
+          f.tags.length,
+        '地貌记录无效'
+      );
+      valid(f.feature_id == null || /^\d+$/.test(String(f.feature_id)), '地貌编号无效');
+      const names = f.tags.map((raw) => label(doc.version === 2 ? raw.name : raw));
+      for (const name of names) {
+        if (doc.version === 1 && !incoming.has(name)) register({ name });
+        valid(incoming.has(name), '地貌引用了未定义的标签');
+      }
+      return { raw: f, names: [...new Set(names)] };
+    });
+    valid(incoming.size, '文件没有标签');
+    const orderNames = (seq) => {
+      valid(
+        seq == null ||
+          (Array.isArray(seq) &&
+            seq.length === incoming.size &&
+            new Set(seq).size === seq.length &&
+            seq.every((n) => incoming.has(n))),
+        '标签组顺序无效'
+      );
+      return seq || [...incoming.keys()];
+    };
+    const sorted = new Map(orderNames(doc.creationOrder).map((n) => [n, incoming.get(n)]));
+    return {
+      incoming: sorted,
+      records,
+      sort: sortKey(groupModes, doc.sort, doc.autoSort),
+      manual: orderNames(doc.manualOrder),
+    };
+  }
+  async function prepare(file, id) {
+    let parsed;
+    try {
+      parsed = checkFile(JSON.parse((await file.text()).replace(/^\uFEFF/, '')));
+    } catch (e) {
+      throw Error(
+        e instanceof SyntaxError ? 'JSON 格式无效' : e instanceof TypeError ? '标签文件格式无效' : e.message
+      );
+    }
+    const { incoming, records } = parsed,
+      entries = new Map(),
+      keys = [];
+    const unknown = [];
+    for (let i = 0; i < records.length; i += 4) {
+      if (id !== loadId) return;
+      const batch = records.slice(i, i + 4);
+      const matches = await Promise.all(batch.map((r) => resolveFeature(r.raw)));
+      for (const [j, { raw, names }] of batch.entries()) {
+        const feature = matches[j];
+        if (!feature) {
+          unknown.push(raw.name_en);
+          continue;
+        }
+        const fid = idOf(feature);
+        keys.push(fid);
+        const entry = entries.get(fid) || { feature, tags: [] };
+        entry.tags = [...new Set([...entry.tags, ...names])];
+        entries.set(fid, entry);
+      }
+    }
+    if (id !== loadId) return;
+    if (unknown.length)
+      throw Error('当前地貌目录未匹配 ' + unknown.length + ' 项（' + unknown.slice(0, 3).join('、') + '）');
+    for (const t of incoming.values()) {
+      for (const field of ['order', 'created']) {
+        t[field] = t[field].map((i) => keys[i]);
+        if (t[field].some((fid) => !entries.get(fid)?.tags.includes(t.name))) throw Error('标签内地貌顺序无效');
+      }
+    }
+    const collisions = [...incoming.keys()].filter((n) => registry.has(n)).length;
+    message(file.name);
+    importing.append(
+      element('div', '文件　' + incoming.size + ' 个标签 · ' + entries.size + ' 个地貌'),
+      element('div', '本机　' + registry.size + ' 个标签 · ' + data.size + ' 个地貌'),
+      element('div', '同名标签　' + collisions)
+    );
+    const choose = element('select', null, 'tag-strategy');
+    choose.setAttribute('aria-label', '导入方式');
+    choose.add(new Option('合并 · 保留本机同名样式', 'merge'));
+    choose.add(new Option('覆盖 · 替换本机全部标签', 'replace'));
+    const controls = element('div');
+    controls.className = 'tg-options';
+    const apply = button('确认合并', 'tag-import-apply', () => {
+      if (loadId !== id) return;
+      const replace = choose.value === 'replace';
+      const nextTags = replace ? new Map() : new Map(registry);
+      const nextData = replace ? new Map() : new Map(data);
+      for (const [name, tag] of incoming) if (!nextTags.has(name)) nextTags.set(name, tag);
+      for (const [fid, item] of entries) {
+        const prev = nextData.get(fid);
+        nextData.set(fid, { feature: item.feature, tags: [...new Set([...(prev?.tags || []), ...item.tags])] });
+      }
+      const nextSort = replace ? parsed.sort : groupSort;
+      const nextOrder = replace ? parsed.manual : reconcile(groupOrder, [...registry.keys(), ...parsed.manual]);
+      try {
+        window.localStorage.setItem(
+          key,
+          JSON.stringify({
+            tags: [...nextTags.values()],
+            entries: [...nextData.values()],
+            show,
+            only,
+            mode: mode(),
+            groupSort: nextSort,
+            groupOrder: nextOrder,
+          })
+        );
+      } catch {
+        result('本机保存失败，原标签未更改');
+        return;
+      }
+      data.clear();
+      for (const [fid, item] of nextData) data.set(fid, item);
+      reorder([...nextTags.values()]);
+      groupSort = nextSort;
+      groupOrder = nextOrder;
+      active = registry.has(defaultName) ? defaultName : tags()[0]?.name || '';
+      current = active;
+      editingGroups = editingMembers = false;
+      finishEdit();
+      refresh();
+      endImport();
+      setStatus(
+        '已' + (replace ? '覆盖' : '合并') + '标签 · ' + registry.size + ' 个标签 · ' + data.size + ' 个地貌'
+      );
+    });
+    choose.onchange = () => {
+      apply.textContent = choose.value === 'replace' ? '确认覆盖' : '确认合并';
+      apply.classList.toggle('tg-warn', choose.value === 'replace');
+    };
+    controls.append(button('取消', 'tag-import-cancel', endImport), apply);
+    importing.append(choose, controls);
+  }
+  inputFile.onchange = async () => {
+    const file = inputFile.files[0];
+    if (!file) return;
+    if (dialog.hidden) showPanel();
+    const id = ++loadId;
+    message('正在核对地貌…');
+    importing.append(button('取消', 'tag-import-cancel', endImport));
+    try {
+      await prepare(file, id);
+    } catch (e) {
+      if (id === loadId) result((e instanceof TypeError ? '地貌目录读取失败' : e.message) + ' · 原标签未更改');
+    }
+  };
+  actions.append(loadButton, save, close);
+  head.append(element('h2', '地貌标签'), actions);
+  body.append(importing, options, sortBar, editBox, filters, count, memberBar, list);
+  dialog.append(inputFile);
+  dialog.append(head, body);
+  document.body.append(dialog);
+  function alignPanel() {
+    if (dialog.hidden) return;
+    const rect = tools.getBoundingClientRect();
+    if (!rect.width || state.fullscreen) return hidePanel();
+    const top = rect.bottom + 9;
+    dialog.style.left = Math.max(8, Math.min(rect.left, innerWidth - dialog.offsetWidth - 8)) + 'px';
+    dialog.style.top = top + 'px';
+    dialog.style.maxHeight = Math.max(50, innerHeight - top - 12) + 'px';
+  }
+  function showPanel() {
+    dismissSearch();
+    for (const id of ['map-label-options-toggle', 'measure-options']) {
+      const other = document.getElementById(id);
+      if (other?.getAttribute('aria-expanded') === 'true') other.click();
+    }
+    updateList();
+    dialog.hidden = false;
+    open.setAttribute('aria-expanded', 'true');
+    alignPanel();
+    manager.focus({ preventScroll: true });
+  }
+  function hidePanel(focus = false) {
+    cancelDrag?.();
+    endImport();
+    finishEdit();
+    editingGroups = editingMembers = false;
+    dialog.hidden = true;
+    open.setAttribute('aria-expanded', 'false');
+    if (focus) open.focus({ preventScroll: true });
+  }
+  document.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (!dialog.hidden && !dialog.contains(e.target) && !tools.contains(e.target)) hidePanel();
+    },
+    true
+  );
+  document.addEventListener('focusin', (e) => {
+    if (!dialog.hidden && !dialog.contains(e.target) && !tools.contains(e.target)) hidePanel();
+  });
+  document.addEventListener(
+    'keydown',
+    (e) => {
+      if (!dialog.hidden && e.key === 'Escape' && !e.isComposing) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (cancelDrag) cancelDrag();
+        else if (!importing.hidden) endImport();
+        else if (editingMembers && [count, memberBar, list].some((node) => node.contains(e.target)))
+          setMembers(false);
+        else if (!editBox.hidden) {
+          finishEdit();
+          create.focus({ preventScroll: true });
+        } else if (editingGroups) setGroups(false);
+        else if (editingMembers) setMembers(false);
+        else hidePanel(true);
+      }
+    },
+    true
+  );
+  dialog.addEventListener('keydown', (e) => e.stopPropagation());
+  dialog.addEventListener('pointerdown', (e) => e.stopPropagation());
+  window.addEventListener('resize', alignPanel);
+  tools.closest('.map-navigation').addEventListener('scroll', alignPanel);
+  new ResizeObserver(alignPanel).observe(document.getElementById('map-header'));
+  function updateList() {
+    match();
+    toggleTags.dataset.mode = mode();
+    toggleTags.setAttribute('aria-pressed', String(show));
+    toggleTags.title =
+      (!show
+        ? '标签关闭 · 点击高亮已选标签'
+        : only
+          ? '仅标签地貌 · 点击关闭标签'
+          : '标签高亮 · 点击只显示标签地貌') +
+      '（' +
+      rows.length +
+      '）';
+    toggleTags.setAttribute('aria-label', '地貌标签 · ' + (only ? '仅标签地貌' : show ? '高亮' : '关闭'));
+    open.dataset.count = String(rows.length);
+    save.disabled = !registry.size;
+    if (!registry.size) editingMembers = false;
+    memberManager.disabled = selectAll.disabled = !registry.size;
+    const top = filters.scrollTop,
+      bottom = list.scrollTop;
+    updateGroups();
+    updateMembers();
+    filters.scrollTop = top;
+    list.scrollTop = bottom;
+  }
+  function updateGroups() {
+    sortBar.replaceChildren();
+    sortBar.hidden = !editingGroups;
+    filters.classList.remove('tg-reorder');
+    filters.replaceChildren();
+    const counts = new Map();
+    for (const entry of all()) for (const id of entry.tags) counts.set(id, (counts.get(id) || 0) + 1);
+    if (editingGroups) {
+      management(true, counts);
+      return;
+    }
+    options.replaceChildren(create, selectAll, manager);
+    for (const tag of tags()) {
+      const line = element('div');
+      line.className = 'tg-line';
+      const n = counts.get(tag.name) || 0;
+      const enabled = check(tag.name + ' · ' + n, null, tag.enabled, (on) => (tag.enabled = on));
+      const shape = element('select');
+      shape.setAttribute('aria-label', tag.name + ' 标记形状');
+      for (const [value, [name]] of shapes) shape.add(new Option(name, value));
+      shape.value = tag.shape;
+      const color = element('input');
+      color.type = 'color';
+      color.value = tag.color;
+      color.setAttribute('aria-label', tag.name + ' 高亮颜色');
+      color.title = '高亮颜色';
+      const redraw = () => {
+        match();
+        selectionOnlyLayout = false;
+        labelPlacements = null;
+        render();
+      };
+      shape.onchange = () => {
+        tag.shape = shape.value;
+        persist();
+        redraw();
+      };
+      color.oninput = () => {
+        tag.color = color.value;
+        redraw();
+        syncEditor();
+      };
+      color.onchange = () => {
+        tag.color = color.value;
+        persist();
+        redraw();
+        syncEditor();
+      };
+      line.append(enabled, color, shape);
+      filters.append(line);
+    }
+  }
+  function updateMembers() {
+    count.className = 'tg-members';
+    memberBar.replaceChildren();
+    memberBar.hidden = !editingMembers;
+    list.classList.remove('tg-reorder');
+    list.replaceChildren();
+    if (editingMembers) {
+      management(false);
+      return;
+    }
+    count.replaceChildren(element('span', '地貌 ' + rows.length + ' / ' + data.size), memberManager);
+    for (const { feature, matches } of rows) {
+      const item = button('', null, () => locate(feature));
+      item.title = feature.name_en + ' · ' + formatCoord(feature.lon, feature.lat);
+      item.append(element('span', title(feature)), element('small', matches.map((t) => t.name).join(' · ')));
+      list.append(item);
+    }
+  }
+  function refresh() {
+    organise();
+    persist();
+    updateList();
+    syncEditor();
+    selectionOnlyLayout = false;
+    labelPlacements = null;
+    render();
+    updateFeatureCount();
+  }
+  function download() {
+    const features = all().map(({ feature: f, tags }) => ({
+      feature_id: f.feature_id ? String(f.feature_id) : null,
+      ...(f.lunar100 ? { lunar100: f.lunar100 } : {}),
+      name_zh: f.name_zh || '',
+      name_en: f.name_en || f.name,
+      class: f.class,
+      lon: f.lon,
+      lat: f.lat,
+      tags,
+    }));
+    const indices = new Map(all().map((entry, i) => [entry, i]));
+    const doc = {
+      version: 4,
+      autoSort: groupSort === 'name',
+      sort: groupSort,
+      manualOrder: groupOrder,
+      creationOrder: [...registry.keys()],
+      body: 'Moon',
+      units: 'degrees',
+      longitudePositive: 'east',
+      latitudePositive: 'north',
+      tags: tags().map((t) => ({
+        name: t.name,
+        shape: t.shape,
+        color: t.color,
+        enabled: t.enabled,
+        auto: t.sort === 'name',
+        sort: t.sort,
+        order: members(t).map((e) => indices.get(e)),
+        manualOrder: t.order.map((id) => indices.get(data.get(id))),
+        creationOrder: t.created.map((id) => indices.get(data.get(id))),
+      })),
+      features,
+    };
+    const link = element('a');
+    link.href = URL.createObjectURL(
+      new Blob([JSON.stringify(doc, null, 2) + '\n'], { type: 'application/json;charset=utf-8' })
+    );
+    link.download = 'moon-feature-tags.json';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+  }
+  // Attach only to catalogue entries, never to manually placed coordinate pins.
+  function edit(f, heading) {
+    const id = idOf(f),
+      form = element('div', null, 'tag-editor');
+    const field = element('select', null, 'tag-name');
+    field.setAttribute('aria-label', '选择标签');
+    const draft = element('input', null, 'tag-draft');
+    draft.type = 'text';
+    draft.placeholder = '新标签名';
+    draft.maxLength = 40;
+    draft.setAttribute('aria-label', '新标签名');
+    const cancel = button('取消', 'tag-draft-cancel', () => {
+      creating = false;
+      sync();
+      field.focus();
+    });
+    const pills = element('div');
+    pills.className = 'pills';
+    let creating = false;
+    const add = button('加入标签', 'tag-add', () => {
+      const name = creating ? draft.value.trim() : field.value;
+      if (!name || state.selected !== f || add.disabled) return;
+      active = name;
+      creating = false;
+      ensureTag(name);
+      const entry = data.get(id) || { feature: f, tags: [] };
+      if (!entry.tags.includes(name)) entry.tags.push(name);
+      registry.get(name).enabled = true;
+      data.set(id, entry);
+      refresh();
+      hydrate(entry);
+    });
+    function validate() {
+      const name = creating ? draft.value.trim() : field.value;
+      const joined = data.get(id)?.tags.includes(name);
+      add.disabled = !name || joined || (creating && registry.has(name));
+      add.textContent = creating
+        ? registry.has(name)
+          ? '已存在'
+          : '新建并加入'
+        : joined
+          ? '已加入'
+          : '加入标签';
+    }
+    function sync() {
+      const ids = data.get(id)?.tags || [];
+      if (!registry.size) creating = true;
+      field.replaceChildren(...tags().map((t) => new Option(t.name, t.name)), new Option('＋ 新建标签', ''));
+      field.value = registry.has(active) ? active : tags()[0]?.name || '';
+      field.hidden = creating;
+      draft.hidden = !creating;
+      cancel.hidden = !creating || !registry.size;
+      validate();
+      pills.replaceChildren();
+      for (const name of ids) {
+        const chip = button(name + ' ×', null, () => {
+          detach(data.get(id), name);
+          refresh();
+        });
+        chip.title = '移除「' + name + '」';
+        chip.style.setProperty('--tag-color', registry.get(name).color);
+        pills.append(chip);
+      }
+    }
+    field.onchange = () => {
+      if (!field.value) {
+        creating = true;
+        draft.value = '';
+        sync();
+        draft.focus();
+      } else {
+        active = field.value;
+        validate();
+      }
+    };
+    draft.oninput = validate;
+    form.onkeydown = (e) => {
+      e.stopPropagation();
+      if (e.isComposing || e.target !== draft) return;
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        add.click();
+      }
+      if (e.key === 'Escape' && registry.size) {
+        e.preventDefault();
+        cancel.click();
+      }
+    };
+    syncEditor = () => {
+      if (form.isConnected) sync();
+    };
+    form.append(field, draft, add, cancel, pills);
+    sync();
+    heading.after(form);
+  }
+  // Custom symbols use the same projected centres as the corresponding map labels.
+  const svgNS = 'http://www.w3.org/2000/svg';
+  function icon(shape, highlight) {
+    const svg = document.createElementNS(svgNS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.dataset.shape = shape;
+    for (const [color, width] of [
+      ['#211609', 4],
+      [highlight, 2],
+    ]) {
+      const path = document.createElementNS(svgNS, 'path');
+      path.setAttribute('d', shapes.get(shape)[1]);
+      path.setAttribute('fill', 'none');
+      path.setAttribute('stroke', color);
+      path.setAttribute('stroke-width', width);
+      path.setAttribute('stroke-linejoin', 'round');
+      path.setAttribute('stroke-linecap', 'round');
+      svg.append(path);
+    }
+    return svg;
+  }
+  let hits = [];
+  const pins = new Map();
+  function paint() {
+    hits = [];
+    const visibleIds = new Set();
+    if (show)
+      for (const { feature, matches } of rows) {
+        const centre = labelPosition(feature),
+          p = lonlatToScreen(centre.lon, centre.lat);
+        if (p.visible === false || !insideScreen(p, 0)) continue;
+        hits.push({ ...p, feature });
+
+        const distinct = [
+          ...new Map(matches.filter((t) => t.shape !== 'native').map((t) => [t.shape + t.color, t])).values(),
+        ];
+        if (!distinct.length) continue;
+        const id = idOf(feature),
+          signature = distinct.map((t) => t.shape + t.color).join(',');
+
+        visibleIds.add(id);
+        let ring = pins.get(id);
+        if (!ring) {
+          ring = element('i');
+          ring.dataset.feature = feature.name_en;
+          pins.set(id, ring);
+          layer.append(ring);
+        }
+        if (ring.dataset.signature !== signature) {
+          ring.dataset.signature = signature;
+          ring.replaceChildren(
+            ...distinct.map(({ shape, color }, index) => {
+              const svg = icon(shape, color);
+              if (index) svg.style.left = 13 + (index - 1) * 14 + 'px';
+              return svg;
+            })
+          );
+        }
+        ring.style.left = p.x + 'px';
+        ring.style.top = p.y + 'px';
+      }
+    for (const [id, ring] of pins)
+      if (!visibleIds.has(id)) {
+        ring.remove();
+        pins.delete(id);
+      }
+  }
+  function countText() {
+    if (show && only) return state.labelHits.length + ' 个名称 · ' + rows.length + ' 个标签地貌';
+    return null;
+  }
+  // A search result can omit its outline. Recover the local geometry even
+  // if the standard layer is off or this feature misses the viewport quota.
+  async function hydrate(entry) {
+    const f = entry.feature;
+    if (f.outline || !f.class) return;
+    const id = idOf(f);
+    try {
+      const full = state.features.find((row) => row.outline && idOf(row) === id) || (await resolveFeature(f));
+      if (!full?.outline || data.get(id) !== entry) return;
+      entry.feature = full;
+      if (show) render();
+    } catch {
+      /* Keep the normal point until the local layer is available. */
+    }
+  }
+  async function hydrateSaved() {
+    const pending = all().filter((e) => !e.feature.outline);
+    for (let i = 0; i < pending.length; i += 4) await Promise.all(pending.slice(i, i + 4).map(hydrate));
+  }
+  // Native tags reuse the catalogue geometry. Split a multi-colour outline
+  // into sectors without changing the map's selected outline colour.
+  const drawn = new Set(),
+    native = new Map();
+  function textColour(f) {
+    if (
+      show &&
+      native.size &&
+      REGION_LABEL_CLASSES.has(f.class) &&
+      (!state.outlines || state.outlineStyle === 'none' || !f.outline)
+    )
+      return native.get(idOf(f))?.[0];
+  }
+  function drawMarker(item) {
+    if (!show || !native.size) return paintCatalogueMarker(item);
+    const id = idOf(item.feature),
+      colors = native.get(id);
+    if (!colors) return paintCatalogueMarker(item);
+    drawn.add(id);
+    if (!item.feature.outline && data.get(id)?.feature.outline) {
+      item = { ...item, feature: data.get(id).feature };
+    }
+    if (colors.length === 1) return paintCatalogueMarker(item, colors[0]);
+    const { x, y } = item.screen;
+    const radius = 2 * (state.width + state.height + Math.abs(x) + Math.abs(y));
+    const unit = (2 * Math.PI) / colors.length;
+    colors.forEach((color, index) => {
+      ctx.save();
+      try {
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.arc(x, y, radius, index * unit - Math.PI / 2, (index + 1) * unit - Math.PI / 2);
+        ctx.closePath();
+        ctx.clip();
+        paintCatalogueMarker(item, color);
+      } finally {
+        ctx.restore();
+      }
+    });
+  }
+  function drawWithTags() {
+    drawn.clear();
+    if (!show || !only) {
+      drawCatalogueFeatures();
+      if (show && native.size) {
+        const live = new Map(state.features.filter((f) => f.outline).map((f) => [idOf(f), f]));
+        for (const { feature } of rows) {
+          const id = idOf(feature);
+          if (!native.has(id) || drawn.has(id)) continue;
+          const item = visibleFeatureItem(live.get(id) || feature, false);
+          if (!item) continue;
+          drawFeatureMarker(item);
+          if (
+            REGION_LABEL_CLASSES.has(feature.class) &&
+            (!state.outlines || !item.feature.outline || state.outlineStyle === 'none')
+          ) {
+            const placement = layoutFeatureLabel(item, [], true);
+            if (placement) paintFeatureLabel(placement);
+          }
+        }
+      }
+      return;
+    }
+    selectionOnlyLayout = false;
+    labelPlacements = null;
+    state.labelHits = [];
+    state.textTracks = {};
+    drawnFeatures = null;
+    const live = new Map(state.features.filter((f) => f.outline).map((f) => [idOf(f), f]));
+    const items = rows
+      .map(({ feature }) => visibleFeatureItem(live.get(idOf(feature)) || feature, false))
+      .filter(Boolean);
+    for (const item of items) drawFeatureMarker(item);
+    const occupied = [];
+    const customIds = new Set(
+      rows.filter((r) => r.matches.some((t) => t.shape !== 'native')).map((r) => idOf(r.feature))
+    );
+    for (const { screen, partial, feature } of items) {
+      if (!partial && customIds.has(idOf(feature)))
+        occupied.push({ left: screen.x - 12, right: screen.x + 12, top: screen.y - 12, bottom: screen.y + 12 });
+    }
+    for (const item of items) {
+      const custom = customIds.has(idOf(item.feature));
+      const placement = layoutFeatureLabel(
+        { ...item, landmark: true, radius: custom ? 0 : item.radius, marker: custom ? 11 : item.marker },
+        occupied
+      );
+      if (!placement) continue;
+      paintFeatureLabel(placement);
+      if (placement.box) {
+        occupied.push(placement.box);
+        state.labelHits.push({ feature: item.feature, ...placement.box });
+      }
+    }
+    updateFeatureCount();
+  }
+  function hitTest(x, y) {
+    let closest,
+      dist = show ? 12 : 8;
+    for (const hit of hits) {
+      const d = Math.hypot(hit.x - x, hit.y - y);
+      if (d < dist) {
+        dist = d;
+        closest = hit.feature;
+      }
+    }
+    if (closest) return closest;
+    if (!show || !only) return undefined;
+    return (
+      state.labelHits.find((h) => x >= h.left - 2 && x <= h.right + 2 && y >= h.top - 2 && y <= h.bottom + 2)
+        ?.feature || null
+    );
+  }
+  organise();
+  updateList();
+  return { edit, drawMarker, drawWithTags, paint, hitTest, textColour, countText, hydrateSaved };
+}
+
+const featureTags = createFeatureTags();
+
 async function boot() {
   wire();
   resizeCanvas();
@@ -8952,6 +10949,7 @@ async function boot() {
     setStatus('地名库读取失败：' + String(error.message || error));
     return;
   }
+  featureTags.hydrateSaved();
   updatePositionReadout(state.centerLon, state.centerLat);
   render();
   scheduleFeatures();
