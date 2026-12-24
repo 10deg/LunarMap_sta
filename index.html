@@ -2320,15 +2320,11 @@ html.large-ui {
   html[data-ui] #map-header .brand img {width:26px;height:26px}
   html[data-ui] #map-header .projection-field select {font-size:14px}
   #map-window-layer > #map-window-info {
-    left:6px !important;
-    top:auto !important;
-    bottom:var(--wide-bottom,60px);
     width:calc(100% - 12px);
     max-height:min(36dvh,calc(100% - var(--wide-top) - var(--wide-bottom,60px)));
     border-radius:14px;
   }
-  #map-window-info-head {cursor:default}
-  #map-window-info-pin, #map-window-info-reset {display:none}
+  #map-window-info-pin {display:none}
   #map-window-info .right-actions {padding:6px}
   #map-window-info .right-actions:has(#manual-clear-right:enabled) {grid-template-columns:repeat(3,minmax(0,1fr))}
   #map-window-info #manual-clear-right {grid-column:auto}
@@ -2411,6 +2407,52 @@ html.large-ui {
     fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;
   }
   body.map-fullscreen #touch-fullscreen-exit:active {background:var(--accent-surface)}
+}
+
+#share-coordinate {grid-column:1/-1}
+#point-share {
+  width:min(310px,calc(100vw - 24px));
+  padding:0;
+  color:var(--ink);
+  background:var(--panel);
+  border:1px solid var(--line-strong);
+  border-radius:var(--window-radius);
+  box-shadow:var(--ui-shadow);
+  font-size:var(--ui-body);
+}
+#point-share::backdrop {background:#0007}
+#point-share .map-window-body {display:grid;gap:10px;padding:14px}
+#point-share label {display:grid;grid-template-columns:7.5em minmax(0,1fr);align-items:center}
+#point-share :is(input,button) {font:inherit;min-width:0;min-height:34px;padding:4px 7px;border:1px solid var(--line)}
+#point-copy {color:var(--accent-ink);background:var(--accent-surface)}
+@media (pointer:coarse) {
+  #point-share :is(input,button) {min-height:42px}
+  #point-share input {font-size:16px}
+}
+
+
+#map-window-info > .map-window-resize {display:none}
+@media (pointer:coarse) {
+  #map-window-layer > #map-window-info {
+    min-width:min(248px,calc(100% - 12px));
+  }
+  #map-window-layer > #map-window-info:has(#map-info-body[hidden]) {height:auto !important}
+  #map-window-layer > #map-window-info:has(#map-info-body:not([hidden])) {
+    min-height:min(168px,calc(100% - var(--wide-top) - var(--wide-bottom)));
+  }
+  #map-window-layer > #map-window-info[style*="height:"] {
+    max-height:calc(100% - var(--wide-top) - var(--wide-bottom));
+  }
+  #map-window-info:not(.wide-pinned):has(#map-info-body:not([hidden])) > .map-window-resize {
+    display:block;
+    z-index:2;
+    width:36px;
+    height:38px;
+    background-size:20px 20px;
+    background-position:right 5px bottom 5px;
+    background-repeat:no-repeat;
+  }
+  #map-window-info:not(.wide-pinned) .right-actions {padding-right:40px}
 }
 </style></head>
 <body>
@@ -2719,7 +2761,7 @@ html.large-ui {
           aria-label="收起右栏" title="调整右栏宽度，拖到边缘收起"></button>
   <aside class="map-sidebar map-sidebar-right" id="map-right" aria-label="右栏">
     <section class="map-window info-panel" id="map-window-info" data-map-window="right" aria-label="右栏">
-      <header class="map-window-head" id="map-window-info-head" title="拖动标题移动右栏">
+      <span class="map-window-resize" aria-hidden="true"></span><header class="map-window-head" id="map-window-info-head" title="拖动标题移动右栏">
         <h2>选中对象</h2>
         <div class="map-window-actions">
           <button type="button" class="map-fold map-icon-button" id="map-window-info-fold" data-map-fold
@@ -2797,6 +2839,22 @@ html.large-ui {
       </tr></tbody>
     </table>
   </div>
+</dialog>
+
+<dialog id="point-share" aria-labelledby="point-title">
+  <form>
+    <header class="map-window-head"><h2 id="point-title">分享坐标</h2></header>
+    <div class="map-window-body">
+      <label>经度（东正 °）<input type="number" id="share-lon" min="-180" max="180" step="any" required></label>
+      <label>纬度（北正 °）<input type="number" id="share-lat" min="-90" max="90" step="any" required></label>
+      <label>标记名<input id="share-name" maxlength="40" placeholder="临时标记"></label>
+      <input readonly hidden id="point-url" aria-label="标记链接">
+      <div class="mark-options">
+        <button type="button" id="point-close">关闭</button>
+        <button type="submit" id="point-copy">复制标记链接</button>
+      </div>
+    </div>
+  </form>
 </dialog>
 <dialog id="mark-editor" aria-labelledby="mark-title">
   <form id="mark-form">
@@ -3037,6 +3095,8 @@ window.liteWide = {
         }
         return cost;
       }
+      if (matchMedia('(pointer:coarse) and (max-width:760px)').matches)
+        return home(info,6,bottom);
       home(info,...candidates.sort((a,b)=>score(a)-score(b))[0]);
     }
     this.selection=item=>{
@@ -3056,7 +3116,7 @@ window.liteWide = {
     };
     document.addEventListener('pointerdown',outside,true);
     document.addEventListener('keydown',e=>{
-      if (e.isComposing || $('mark-editor').open || $('source-picker').open || state.fullscreen) return;
+      if (e.isComposing || $('point-share').open || $('mark-editor').open || $('source-picker').open || state.fullscreen) return;
       if (e.key==='Escape') {
         if (!display.hidden) { showSettings(false); settings.focus(); }
         else if ($('measure-home').classList.contains('open')) tools(false);
@@ -3306,6 +3366,15 @@ async function loadPages() {
   }
   clampCenter();
   installSources(state.health);
+  wirePointShare();
+  const target = sharedTarget();
+  if (target?.name) {
+    const mark = addManualMarkAt(target);
+    if (mark) {
+      mark.text = target.name;
+      selectManualMark(mark);
+    }
+  }
 
   // The map can be used while the separate name index downloads.
   const input = $('search-input');
@@ -3318,16 +3387,90 @@ async function loadPages() {
     const response = await fetch('./catalog.bin');
     if (!response.ok) throw new Error('HTTP ' + response.status);
     const stream = response.body.pipeThrough(new DecompressionStream('gzip'));
-    catalogue = indexCatalogue(await new Response(stream).json(), await calibration);
+    const data = await new Response(stream).json();
+    catalogue = indexCatalogue(data, await calibration);
     $('fact-features').textContent = catalogue.count.toLocaleString();
     buildLayerList(catalogue.layers);
     input.placeholder = '搜索地貌';
     input.disabled = false;
+    if (target?.id) {
+      const hit = data.features.find(row => String(row.feature_id) === target.id && row.class !== 'libration');
+      if (hit) selectSearchResult(hit);
+    }
   } catch (error) {
     input.placeholder = '地名加载失败';
     input.title = '请检查网络并刷新页面';
     throw error;
   }
+}
+
+// Keep the first four fields compatible with existing flat-view links.
+// Names and selections live only in the shared fragment, never the saved view.
+function sharedTarget(hash = location.hash) {
+  const parts = hash.slice(1).split(',');
+  const near = parts.length === 9 && parts[4] === 'ortho' && parts[6] === 'near';
+  const far = parts.length === 9 && parts[4] === 'orthoFar' && parts[6] === 'far';
+  if ((!near && !far && parts.length !== 6) || parts[3] !== '1') return null;
+  const [lon,lat,zoom] = parts.slice(0,3).map(Number);
+  if (!parts.slice(0,3).every(s => /^-?\d+(?:\.\d+)?$/.test(s)) ||
+      Math.abs(lon)>180 || Math.abs(lat)>90 ||
+      !Number.isInteger(zoom) || zoom<MIN_ZOOM || zoom>MAX_ZOOM) return null;
+  if ((near || far) && (!onHemisphere(lon,lat,discCenter(parts[4])) || !(Number(parts[5])>0))) return null;
+  const [type, value] = parts.slice(-2);
+  if (type === 'feature' && /^\d+$/.test(value)) return {id:value};
+  if (type !== 'point') return null;
+  try {
+    const name = decodeURIComponent(value).replace(/[\x00-\x1f\x7f]/g,' ').trim();
+    if (name.length <= 40) return {lon,lat,name:name || '临时标记'};
+  } catch { /* Malformed names leave a regular view link. */ }
+  return null;
+}
+
+function wirePointShare() {
+  const dialog = $('point-share');
+  const form = dialog.querySelector('form');
+  const lon = $('share-lon'), lat = $('share-lat'), name = $('share-name');
+  const output = $('point-url'), copy = $('point-copy');
+  const button = document.createElement('button');
+  button.id = 'share-coordinate';
+  button.textContent = '分享坐标';
+  button.title = '从已选标记、地貌或视图中心创建临时标记链接';
+  button.setAttribute('aria-haspopup','dialog');
+  $('map-copy-link').parentElement.append(button);
+  function update() {
+    copy.textContent = '复制标记链接';
+    output.hidden = true;
+    output.value = '';
+    if (!form.checkValidity()) return;
+    const url = new URL(location.pathname,location.origin);
+    const zoom = clamp(Math.round(viewZoom()),6,MAX_ZOOM);
+    url.hash = [lon.valueAsNumber.toFixed(6),lat.valueAsNumber.toFixed(6),zoom,1,
+                'point',encodeURIComponent(name.value.trim())].join(',');
+    output.value = url.href;
+  }
+  button.onclick = () => {
+    const selected = state.selectedMark || state.selected;
+    lon.value = (selected?.lon ?? state.centerLon).toFixed(6);
+    lat.value = (selected?.lat ?? state.centerLat).toFixed(6);
+    name.value = (state.selectedMark?.text || (state.selected && featureName(state.selected)) || '').slice(0,40);
+    update();
+    dialog.showModal();
+  };
+  form.oninput = update;
+  $('point-close').onclick = () => dialog.close();
+  form.onsubmit = async event => {
+    event.preventDefault();
+    update();
+    const url = output.value;
+    if (!url) return;
+    try {
+      await navigator.clipboard.writeText(url);
+      if (output.value === url) copy.textContent = '已复制';
+    } catch {
+      output.hidden = false;
+      output.select();
+    }
+  };
 }
 </script>
 <script>'use strict';
@@ -9419,7 +9562,7 @@ function wire() {
   });
   $('export-map').addEventListener('click', exportView);
   document.addEventListener('keydown', (event) => {
-    if ($('mark-editor').open || $('source-picker').open) return;
+    if ($('point-share').open || $('mark-editor').open || $('source-picker').open) return;
     if (event.target && /input|textarea|select/i.test(event.target.tagName)) return;
     if (event.key === '+' || event.key === '=') { zoomCommand(1.6); event.preventDefault(); }
     else if (event.key === '-' || event.key === '_') { zoomCommand(1 / 1.6); event.preventDefault(); }
@@ -10958,12 +11101,6 @@ async function boot() {
 boot();
 </script>
 <script>$('touch-fullscreen-exit').addEventListener('click', () => setMapFullscreen(false));
-
-// The portrait sheet is docked. Keep drag positions from spilling into the tablet layout.
-$('map-window-info-head').addEventListener('pointerdown',event => {
-  if (!event.target.closest('button') && matchMedia('(pointer:coarse) and (max-width:760px)').matches)
-    event.stopImmediatePropagation();
-},true);
 </script>
 </body>
 </html>
