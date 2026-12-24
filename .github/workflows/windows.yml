@@ -1,19 +1,19 @@
 name: Windows portable release
 on:
   push:
-    tags: ['v0.4.6']
+    tags: ['v0.4.7']
   workflow_dispatch:
 permissions:
   contents: read
 env:
-  TAG: v0.4.6
+  TAG: v0.4.7
   MAP_TAG: v0.4.3
-  SUMS: SHA256SUMS-0.4.6.txt
-  STATIC_ZIP: LunarMapStatic-0.4.6-Windows-x64.zip
-  LITE: LunarMapLite-0.4.6-Kernels-Launcher-x64.zip
+  SUMS: SHA256SUMS-0.4.7.txt
+  STATIC_ZIP: LunarMapStatic-0.4.7-Windows-x64.zip
+  LITE: LunarMapLite-0.4.7-Kernels-Launcher-x64.zip
   LITE_BASE_TAG: v0.4.4
   LITE_BASE: LunarMapLite-0.4.4-Kernels-Launcher-x64.zip
-  LITE_HTML_SHA: 28c2487ba7b0f1d0382028067cb10dabfd7e292fa0dc65c056a9ef9e98919e40
+  LITE_HTML_SHA: 537b7196a9d272108e05942b80652f4c3d0199f9685e16eb8e8aca70fa0e956f
   LITE_BASE_SHA: a77b70d0aaf573184b13bfdf19ebc1c8603d48fbab7f41b97eb3c072b161aa20
   TIFF: LunarMap-near-64P-from-100m.PYR.TIF
   TIFF_SHA: d8b39094d1f78a9eba246846f364b736dd47aebc31b945c6a1c348c2a65bb612
@@ -38,7 +38,7 @@ jobs:
       - name: Check out the verified Lite source
         uses: actions/checkout@v4
         with:
-          ref: d2d17c53613131887d7d6f4954e418750418e0d7
+          ref: 6190d8d951ff3b0ba00c160f39a5217cdbcabe06
           path: lite-source
           persist-credentials: false
       - uses: actions/setup-python@v5
@@ -109,7 +109,7 @@ jobs:
               assert (source / name).read_bytes() == Path(name).read_bytes(), name
           html = (source / "Lite/LunarMapLite.html").read_bytes()
           assert hashlib.sha256(html).hexdigest() == os.environ["LITE_HTML_SHA"]
-          assert b"LunarMap Lite 0.4.6" in html
+          assert b"LunarMap Lite 0.4.7" in html
           maps = ["kernels/SLDEM-500m-Q80.lmap", "kernels/LROC-near-64P-Q70.lroc",
                   "kernels/LROC-far-64P-Q70.lroc"]
           programs = ["LunarMapLite.html", "LunarMapLauncher.exe"]
@@ -139,7 +139,7 @@ jobs:
         run: |
           foreach ($file in 'check/LunarMapStatic/LunarMapStatic.exe','check/Lite/LunarMapLauncher.exe') {
             $version = (Get-Item $file).VersionInfo
-            if ((($version.ProductMajorPart,$version.ProductMinorPart,$version.ProductBuildPart,$version.ProductPrivatePart) -join '.') -ne '0.4.6.0') { throw "Unexpected version in $file" }
+            if ((($version.ProductMajorPart,$version.ProductMinorPart,$version.ProductBuildPart,$version.ProductPrivatePart) -join '.') -ne '0.4.7.0') { throw "Unexpected version in $file" }
           }
           $app = Start-Process -FilePath "$PWD/check/LunarMapStatic/LunarMapStatic.exe" -ArgumentList '--no-browser','--port','18794' -PassThru
           try {
@@ -150,12 +150,12 @@ jobs:
                 break
               } catch { Start-Sleep 1 }
             }
-            if ($health.version -ne '0.4.6' -or $health.feature_count -ne 10561 -or ($health.levels -join ',') -ne '0,1,2,3,4,5' -or $health.size[0] -ne 16384 -or $health.size[1] -ne 8192 -or $health.plates.Count) { throw 'Unexpected health check' }
+            if ($health.version -ne '0.4.7' -or $health.feature_count -ne 10561 -or ($health.levels -join ',') -ne '0,1,2,3,4,5' -or $health.size[0] -ne 16384 -or $health.size[1] -ne 8192 -or $health.plates.Count) { throw 'Unexpected health check' }
             if ($health.wac.Count -ne 8 -or $health.wac.code -notcontains '100M' -or $health.wac.code -notcontains '004P') { throw 'Unexpected LROC catalogue' }
             $layers = Invoke-RestMethod http://127.0.0.1:18794/api/map/layers
             if ($layers.feature_classes -contains 'libration') { throw 'Unexpected libration targets' }
             $page = Invoke-WebRequest http://127.0.0.1:18794/
-            if ($page.Content -notmatch 'id="map-version">0\.4\.6<') { throw 'Unexpected packaged page' }
+            if ($page.Content -notmatch 'id="map-version">0\.4\.7<') { throw 'Unexpected packaged page' }
             $touch = Invoke-RestMethod 'http://127.0.0.1:18794/static/touch.js'
             if ($touch -notmatch 'wireMeasureButton') { throw 'Missing touch controls' }
             $zi = (Invoke-RestMethod 'http://127.0.0.1:18794/api/map/search?q=Zi%20Wei').results[0]
@@ -188,7 +188,7 @@ jobs:
               if ($launcher.MainWindowHandle -ne 0) { break }
               Start-Sleep 1
             }
-            if ($launcher.HasExited -or $launcher.MainWindowTitle -ne 'LunarMap Lite 0.4.6') { throw 'Missing Lite window' }
+            if ($launcher.HasExited -or $launcher.MainWindowTitle -ne 'LunarMap Lite 0.4.7') { throw 'Missing Lite window' }
             if (!$launcher.CloseMainWindow() -or !$launcher.WaitForExit(10000)) { throw 'Lite did not close' }
           } finally {
             if (!$launcher.HasExited) { Stop-Process -Id $launcher.Id }
@@ -206,23 +206,23 @@ jobs:
           files=("$LITE" "$STATIC_ZIP")
           sha256sum "${files[@]}" > "$SUMS"
           cat > ../notes.md <<'END'
-          ## LunarMap Static 与 Lite 0.4.6
+          ## LunarMap Static 与 Lite 0.4.7
 
-          - **环形坑标注与轮廓**　Static、Lite 和[在线版](https://10deg.github.io/LunarMap_sta/) 共用 V5.1 校准数据。搜索、点选、标注和圆形轮廓使用同一显示中心。地貌资料和复制的坐标仍使用 IAU 原始值。
-          - **触屏缩放**　双击倍率读数可按底图原始像素查看当前区域。全月图的层级数字也支持双击。
-          - **工具栏**　关闭测量或标尺后，按钮不再保留悬停底色。「清除标记点」仅在有手动标记时显示。在线版的触屏退出全屏按钮改用 44 × 44 像素图标。
-          - **程序图标**　两个 Windows 启动器均使用带地照的盈凸月图标。
+          - **地貌标签**　选中地貌即可加入「观测计划」或自建标签组。可同时高亮多个组，分别选择颜色和标记形状，也可只显示带标签的地貌。
+          - **标签管理**　支持拖动排序、按名称排序和恢复手动顺序。可导出 JSON，在 Static、Lite 和[在线版](https://10deg.github.io/LunarMap_sta/) 之间合并或覆盖标签。覆盖前建议先导出备份。
+          - **标注与详情**　改善平移、缩放及调整密度时的标注布局。移除鼠标悬停提示，切换地貌时保留「命名与来源」的展开状态。
+          - **地图图标**　网页和 Windows 启动器采用以柏拉图环形坑为主题的新图标。
 
           - **Static · Windows x64**　完整解压后运行 `LunarMapStatic.exe`。内置星历和全月图。按需下载[正面 TIFF](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.3/LunarMap-near-64P-from-100m.PYR.TIF)和[月背 TIFF](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.3/LunarMap-far-64P-from-100m.PYR.TIF)，放入 `kernels` 后重新扫描。
           - **Lite · 跨平台**　内置正背面 64P 修正版和全月图。完整解压后打开 `LunarMapLite.html` 并选择 `kernels`，或在 Windows x64 运行 `LunarMapLauncher.exe` 自动加载。
 
-          正背面底图沿用 [v0.4.3](https://github.com/10deg/LunarMap_sta/releases/tag/v0.4.3) 的修正版，已有图包可以继续使用。Windows 程序未签名。详见[下载与启动](https://github.com/10deg/LunarMap_sta/blob/v0.4.6/README.md#下载与启动)，也可直接打开 [LunarMap 在线版](https://10deg.github.io/LunarMap_sta/)。
+          正背面底图沿用 [v0.4.3](https://github.com/10deg/LunarMap_sta/releases/tag/v0.4.3) 的修正版，已有图包可以继续使用。Windows 程序未签名。详见[下载与启动](https://github.com/10deg/LunarMap_sta/blob/v0.4.7/README.md#下载与启动)，也可直接打开 [LunarMap 在线版](https://10deg.github.io/LunarMap_sta/)。
 
           ### SHA-256
 
           END
           sed 's/^/    /' "$SUMS" >> ../notes.md
-          gh release create "$TAG" "${files[@]}" "$SUMS" --verify-tag --latest --title "LunarMap Static & Lite 0.4.6" --notes-file ../notes.md
+          gh release create "$TAG" "${files[@]}" "$SUMS" --verify-tag --latest --title "LunarMap Static & Lite 0.4.7" --notes-file ../notes.md
           gh release download "$TAG" --dir ../verify
           sha256sum "$SUMS" > ../manifest.sha256
           (cd ../verify && sha256sum -c ../manifest.sha256)

@@ -6,16 +6,14 @@ LunarMap Lite 是 LunarMap Static 的轻量分支，省去星历功能，随包�
 
 [LunarMap 在线版](https://10deg.github.io/LunarMap_sta/) 基于 Lite，通过 GitHub Pages 提供。用手机、平板或电脑打开链接即可看图，无需安装程序或选择底图目录。首次打开默认显示月球正面。浏览器先加载当前视野所需的瓦片，平移、缩放或切换底图时再按需加载。在线版支持中英文地貌搜索、标注、测量和 PNG 导出，可临时导入本地底图。在线底图需要联网，观测时间和星历功能请使用 Static。
 
-## 0.4.7 源码更新
-
-Static、Lite 和在线版的源码已更新至 0.4.7。当前[离线下载包](#下载与启动)仍为 v0.4.6，已有底图可以继续使用。
+## 0.4.7 更新
 
 - **地貌标签**　把观测目标加入「观测计划」，或为不同月相建立标签组。可同时高亮多个组，也可只看带标签的地貌。支持拖动排序和用 JSON 在不同版本间合并或覆盖标签。
 - **地貌标注**　调整标注密度时优先保留主要地貌。平移和缩放时，名称尽量沿用原来的位置，画面边缘只露出部分轮廓的地貌也更容易辨认。
 - **地貌详情**　移除鼠标旁的悬停提示。点击地貌查看资料，切换地貌时「命名与来源」沿用上一次的展开或折叠状态。
 - **地图图标**　新图标取景于柏拉图环形坑。Static 使用蓝灰色分级地形图，Lite 和在线版使用浅蓝灰色简图。
 
-[查看地貌标签用法](#地貌标签)
+[查看地貌标签用法](#地貌标签) · [下载 v0.4.7 离线包及 SHA-256 校验清单](#下载与启动)。已有底图可以继续使用。
 
 ## 0.4.6 更新
 
@@ -29,8 +27,6 @@ Static、Lite 和在线版的源码已更新至 0.4.7。当前[离线下载包](
 | Static | 本地服务读取独立校准表 `data/crater_labels_v5_1.bin`，原始地名库保存在 `data/catalog.json.gz`。 |
 | Lite | 构建时将校准表与地名库分别嵌入 `LunarMapLite.html`，打开地图时可选择底图目录，也可通过 Windows 启动器自动加载。 |
 | 在线版 | 打开页面时并行加载 `catalog.bin` 和 `crater_labels_v5_1.bin`，底图瓦片仍按视野加载。 |
-
-前往[下载与启动](#下载与启动)获取 v0.4.6 离线包和 SHA-256 校验清单。已有底图可以继续使用。
 
 ## 特别致谢
 
@@ -75,7 +71,7 @@ Static、Lite 和在线版的源码已更新至 0.4.7。当前[离线下载包](
 
 ## 下载与启动
 
-离线版 **v0.4.6** · [发布说明](https://github.com/10deg/LunarMap_sta/releases/tag/v0.4.6) · [下载 SHA-256 校验清单](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.6/SHA256SUMS-0.4.6.txt)
+离线版 **v0.4.7** · [发布说明](https://github.com/10deg/LunarMap_sta/releases/tag/v0.4.7) · [下载 SHA-256 校验清单](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.7/SHA256SUMS-0.4.7.txt)
 
 两个离线版均已更新环形坑标注和轮廓，支持触屏双击倍率读数。正面与月背底图沿用 v0.4.3 的修正版，已有图包可继续使用。
 
@@ -83,10 +79,10 @@ Static、Lite 和在线版的源码已更新至 0.4.7。当前[离线下载包](
 
 | 版本 | 全月底图 | LROC 正面与月背 | 观测信息 |
 |---|---|---|---|
-| **[Static Windows x64 · 下载 ZIP](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.6/LunarMapStatic-0.4.6-Windows-x64.zip)** | z0–z5，16,384 × 8,192，约 666 m/px | [正面 64P TIFF 单独下载](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.3/LunarMap-near-64P-from-100m.PYR.TIF)、[月背 64P TIFF 单独下载](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.3/LunarMap-far-64P-from-100m.PYR.TIF) | 2000–2050 年星历 |
-| **[Lite 跨平台 · 下载 ZIP](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.6/LunarMapLite-0.4.6-Kernels-Launcher-x64.zip)** | 21,824 × 10,912，约 500 m/px | 内置正面和月背 64P 修正版 | 无星历 |
+| **[Static Windows x64 · 下载 ZIP](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.7/LunarMapStatic-0.4.7-Windows-x64.zip)** | z0–z5，16,384 × 8,192，约 666 m/px | [正面 64P TIFF 单独下载](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.3/LunarMap-near-64P-from-100m.PYR.TIF)、[月背 64P TIFF 单独下载](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.3/LunarMap-far-64P-from-100m.PYR.TIF) | 2000–2050 年星历 |
+| **[Lite 跨平台 · 下载 ZIP](https://github.com/10deg/LunarMap_sta/releases/download/v0.4.7/LunarMapLite-0.4.7-Kernels-Launcher-x64.zip)** | 21,824 × 10,912，约 500 m/px | 内置正面和月背 64P 修正版 | 无星历 |
 
-解压前可将 ZIP 的 SHA-256 与校验清单对照。Windows 用户可在 ZIP 所在目录打开 PowerShell，运行 `Get-FileHash -Algorithm SHA256 *0.4.6*.zip`。
+解压前可将 ZIP 的 SHA-256 与校验清单对照。Windows 用户可在 ZIP 所在目录打开 PowerShell，运行 `Get-FileHash -Algorithm SHA256 *0.4.7*.zip`。
 
 ### 正面与月背 64P 修正版
 
